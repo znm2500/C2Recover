@@ -14,7 +14,7 @@ from ui_theme import (ASSETS, EDGE, ERROR, INK, MINT, MUTED, PANEL,
 
 
 FILTERS = {
-    'input': '*.js *.json *.zip *.nw *.html *.c3p *.c3proj',
+    'input': '*.js *.json *.zip *.nw *.html *.caproj *.capx *.c3p *.c3proj',
     'reference': '*.caproj *.capx *.zip *.c3p *.c3proj',
     'refs': '*.js *.json', 'mapping': '*.json',
     'addon': '*.c2addon *.c3addon *.js *.xml *.zip',
@@ -130,7 +130,7 @@ class Workspace:
             button = t.button(actions, title, lambda m=mode: pick(self.win, self.source, m), kind, icon)
             button.pack(side='left', padx=(0, u(10)))
             self.controls.append(button)
-        self.input = self.field(work, 1, '输入路径', self.source, '粘贴文件夹、data.js、data.json、ZIP 或 C3P 路径')
+        self.input = self.field(work, 1, '输入路径', self.source, '粘贴导出目录、ZIP、CAPROJ、CAPX 或 C3P 路径')
         self.field(work, 2, '保存位置', self.dest, '默认在输入旁新建结果目录', [('浏览', 'folder')])
         self.source.trace_add('write', self.source_changed)
 
@@ -359,7 +359,7 @@ class Workspace:
         notes = [
             ('选择完整导出', '选择含素材的目录、data.js、data.json、ZIP 或 NW 文件。也可以把多个导出拖到程序图标上，程序会依次恢复。'),
             ('先检查依赖', '「仅分析」会生成报告。若缺少组件，可在「高级选项」补充同源参考工程、扩展目录或扩展文件。'),
-            ('恢复与预览', '每次恢复都会新建目录，保留原文件。C2 默认生成 CAPX，C3 生成 C3P。已有 C3 工程会被检查并重新打包。'),
+            ('恢复与预览', '每次恢复都会新建目录，保留原文件。C2 默认生成 CAPX，C3 生成 C3P。已有工程会被检查并重新打包。'),
             ('核对运行效果', '请先查看恢复报告，再用编辑器测试。C3 恢复仍在试验中，本地预览副本不能阻止脚本或第三方扩展联网。只打开可信工程。'),
         ]
         for i, (label, note) in enumerate(notes, 1):
@@ -422,6 +422,7 @@ class Workspace:
             params = {key: path_value(value) for key, value in self.extra.items()}
             flags = {key: var.get() for key, var in self.flags.items()}
             tasks = [Options(path, path_value(self.dest.get()), inspect=inspect, name=self.args.name,
+                             compare_source=getattr(self.args, 'compare_source', None),
                              **params, **flags) for path in paths]
         except (ValueError, RuntimeError, OSError) as exc:
             messagebox.showerror('请检查路径', str(exc), parent=self.win)

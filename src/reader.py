@@ -89,7 +89,7 @@ def check_model(data):
 
 def find_data(src, allow_project=False):
     if allow_project:
-        if src.is_file() and src.name.lower() == 'project.c3proj':
+        if src.is_file() and (src.name.lower() == 'project.c3proj' or src.suffix.lower() in ('.capx', '.caproj')):
             return src
         if src.is_dir() and (src/'project.c3proj').is_file():
             return src/'project.c3proj'
@@ -107,6 +107,12 @@ def find_data(src, allow_project=False):
             if f.is_file() and f.resolve().is_relative_to(src):
                 found.append(f)
                 if name=='data.js':break
+    if allow_project and not found:
+        projects = [p for pat in ('*.caproj', '*/*.caproj') for p in src.glob(pat)
+                    if p.is_file() and p.resolve().is_relative_to(src)]
+        if projects:
+            expect(len(projects) == 1, '发现多个 C2 工程，请直接选择一个 .caproj 文件。')
+            return projects[0]
     if not found:
         for pat in ('*/data.js', '*/*/data.js', '*/*/*/data.js', '*/data.json', '*/*/data.json', '*/*/*/data.json'):
             found += [x for x in src.glob(pat) if x.is_file() and x.resolve().is_relative_to(src)]

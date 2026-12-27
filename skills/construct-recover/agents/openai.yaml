@@ -1,0 +1,4 @@
+interface:
+  display_name: "ConstructRecover 工程恢复"
+  short_description: "恢复、校验和打包 Construct 2 / 3 工程，检查扩展和事件"
+  default_prompt: "用 $construct-recover 分析我提供的 Construct 导出并恢复工程，列出工程路径、缺失扩展和需要核对的内容。"

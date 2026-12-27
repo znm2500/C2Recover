@@ -1,5 +1,21 @@
-ConstructRecover 2.0.6  |  Windows 64 位
+ConstructRecover 2.1.0  |  Windows 64 位
 
+控制台和 AI 调用（2.1.0）
+在 CLI 包的解压目录打开 PowerShell。只需分析时加 --inspect，仍会生成报告。示例中的路径换成实际路径。
+    ./ConstructRecover-CLI.exe --help
+    ./ConstructRecover-CLI.exe --schema
+    ./ConstructRecover-CLI.exe --json --inspect ./www -o ./results
+    ./ConstructRecover-CLI.exe --json --inspect ./edited.capx --compare-source ./www/data.js -o ./results
+    ./ConstructRecover-CLI.exe --json ./www ./game.zip --zip -o ./results
+    ./ConstructRecover-CLI.exe --request ./request.json
+
+请求文件使用 UTF-8，也可用 --request - 从标准输入读取。相对路径以启动目录为准。示例
+    {"action":"recover","inputs":["./game.zip"],"output":"./results","local_preview":true}
+--json 或 --request 输出单个 UTF-8 JSON。results 按输入顺序排列，entry 为主工程，files.report 为报告。退出码 0 表示全部完成，1 表示有部分恢复或失败，2 表示请求无效。请检查每项 status、missing_addons 和 warnings。
+配套 Skill 压缩包内含 CLI，将 construct-recover 目录放入技能目录后使用 $construct-recover，同一技能处理 C2 和 C3。
+已有 CAPROJ 或 CAPX 可直接校验和重新打包。程序保留原有 XML，只复制工程引用的文件，另行核对动态加载的旁置文件。对照同源导出可使用 --compare-source 或请求字段 compare_source。
+
+图形界面
 双击 ConstructRecover.exe 选择输入，或把一个或多个导出直接拖到图标上。可混合处理 C2 和 C3。
 默认在输入旁的 C2-Recovered 或 C3-Recovered 下新建时间目录，原文件保持不变。
 请先查看「恢复报告.txt」。程序不执行输入脚本。请仅对可信工程启用脚本和扩展。
@@ -48,8 +64,8 @@ Construct 2 恢复
 1.4.4 会根据帧号范围、速度字段和播放方向区分 Sprite 的“设置动画帧”和“设置动画速度”。证据不足时仍提示核对。
 
 命令示例
-    ConstructRecover-2.0.6.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
-    ConstructRecover-2.0.6.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
+    ConstructRecover-2.1.0.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
+    ConstructRecover-2.1.0.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
 
 修改 reference-map.json 顶层 refs 数组中的空字符串或错误项，保持下标和 fingerprint 不变。选择「指定引用表」或用 --refs 重新导入，同时保留原来的 SDK 和扩展定义。引用格式例如 Sprite、Sprite.acts.SetPos、System.cnds.EveryTick、Sprite.exps.X。运行库、表或数据指纹不一致会拒绝导入。旧版纯数组没有指纹，仅可手工指定同一次导出的引用表。usage 记录证据、冲突和调用位置，位置依次为事件表、块 SID、动作或条件 SID、可选的参数下标。high 代表规则接受，不代表人工验证。
 

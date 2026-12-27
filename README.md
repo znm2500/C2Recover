@@ -1,6 +1,6 @@
-# ConstructRecover 2.0.6
+# ConstructRecover 2.1.0
 
-ConstructRecover（原 C2Recover）从 Construct 2 和 Construct 3 的 HTML5 导出重建可编辑工程，支持 Windows 图形界面、拖放与命令行批处理。C3 支持处于试验阶段。工具只静态读取本地文件，每次创建新的结果目录。
+ConstructRecover（原 C2Recover）从 Construct 2 和 Construct 3 的 HTML5 导出重建可编辑工程，支持 Windows 图形界面、拖放、独立 CLI 和 AI 批处理。C3 支持处于试验阶段。工具只静态读取本地文件，每次创建新的结果目录。
 
 **[下载 Windows x64 便携版](https://github.com/znm2500/ConstructRecover/releases/latest/download/ConstructRecover-Windows-x64.zip)** · [版本说明和校验文件](https://github.com/znm2500/ConstructRecover/releases/latest)
 
@@ -11,6 +11,7 @@ ConstructRecover（原 C2Recover）从 Construct 2 和 Construct 3 的 HTML5 导
 | 输入 | 结果 |
 | --- | --- |
 | 经典 C2 导出目录、data.js、data.json、ZIP、NW | C2-Recovered 下的 CAPROJ、可选 CAPX 和扩展包 |
+| 已有 CAPROJ、CAPX 或包含单个 C2 工程的 ZIP | 检查工程引用，复制保留原始 XML 的目录工程，可另生成 CAPX |
 | 支持的 C3 导出目录、data.json、ZIP | C3-Recovered 下的 project.c3proj 目录工程和 C3P |
 | 已有 C3P 或 project.c3proj | 检查并重打包，报告标注为已有工程 |
 
@@ -63,8 +64,8 @@ C2 用户选择导出目录，保留图片、音频、数据、`c2runtime.js`、
 1.4.4 在压缩导出中遇到 Sprite 的 `SetAnimFrame` 和 `SetAnimSpeed` 两个候选时，会检查帧号的取值范围、速度字段和播放方向。内置特征和本机 SDK 模式都支持这项检查。证据不足时仍保留两个候选供核对。
 
 命令示例
-    ConstructRecover-2.0.6.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
-    ConstructRecover-2.0.6.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
+    ConstructRecover-2.1.0.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
+    ConstructRecover-2.1.0.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
 
 修改 reference-map.json 顶层 refs 数组中的空字符串或错误项，保持下标和 fingerprint 不变。选择「指定引用表」或用 --refs 重新导入，同时保留原来的 SDK 和扩展定义。引用格式例如 Sprite、Sprite.acts.SetPos、System.cnds.EveryTick、Sprite.exps.X。运行库、表或数据指纹不一致会拒绝导入。旧版纯数组没有指纹，仅可手工指定同一次导出的引用表。usage 记录证据、冲突和调用位置，位置依次为事件表、块 SID、动作或条件 SID、可选的参数下标。high 代表规则接受，不代表人工验证。
 
@@ -80,7 +81,43 @@ C2 用户选择导出目录，保留图片、音频、数据、`c2runtime.js`、
 
 1.4.3 补充了 JSON、音频辅助、补间和分片贴图等接口，校正了系统条件与动作编号。使用扩展动作 `SetAllAndStart` 的 Fade 会单独打包为 `C2Recover_Fade`，标准版 Fade 仍可保留。若效果的参数表与着色器不一致，检查报告中的 `addon_pack.inactive_effect_parameters`，所列参数保留原值，但不影响画面。
 
-## 命令行
+## 独立 CLI 与 AI 调用
+
+2.1.0 新增 `ConstructRecover-CLI.exe`，支持控制台、UTF-8 JSON 和标准输入。程序单次运行后退出，无需启动服务。Windows 便携 CLI 包为 `ConstructRecover-CLI-Windows-x64.zip`。源码版用 `python -B -X utf8 src/recover_cli.py` 代替下方的 EXE。图形版保留既有的拖放和 `--quiet` 模式。
+
+~~~powershell
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
+./ConstructRecover-CLI.exe --help
+./ConstructRecover-CLI.exe --schema
+./ConstructRecover-CLI.exe --json --inspect './www' -o './诊断'
+./ConstructRecover-CLI.exe --json --inspect './edited.capx' --compare-source './www/data.js' -o './比对'
+$result = ./ConstructRecover-CLI.exe --json './www' './游戏.zip' --zip -o './结果' | ConvertFrom-Json
+$result.results | Select-Object input, engine, status, entry, missing_addons
+'{"action":"recover","inputs":["./c3-www"],"output":"./结果","local_preview":true}' | ./ConstructRecover-CLI.exe --request -
+~~~
+
+`--request 路径.json` 也接受 UTF-8 文件，不能同时传恢复选项。输入必须有 `action`（`inspect` 或 `recover`）和非空 `inputs` 数组。可选字符串字段为 `output`、`name`、`sdk`、`reference`、`refs`、`mapping`、`addons`、`compare_source`。布尔字段为 `zip`、`local_preview`、`no_capx`、`no_addon_pack`、`no_guards`，均默认 false。相对路径以当前工作目录为准。仅分析仍会写入诊断报告。
+
+`--json` 和 `--request` 在标准输出写入单个 JSON 对象。`schema_version` 为 1，`version` 为程序版本。`counts` 按状态计数，`results` 按输入顺序排列。退出码 0 表示全部完成，1 表示至少一项部分恢复或失败，2 表示请求无效，查看 `error.message`。退出码为 1 时仍应检查每一项。
+
+| 每项结果 | 含义 |
+| --- | --- |
+| `status` | `inspect` 已分析，`ok` 已完成静态校验，`partial` 部分恢复，`failed` 失败 |
+| `engine`、`input_type` | C2 或 C3，`export` 表示导出，`project` 表示已有工程。输入无法读取时可能无法确定引擎 |
+| `entry`、`folder`、`files` | 主工程、结果目录与产物的绝对路径。分析和失败时 `entry` 为空。没有产物时 `files` 为空对象 |
+| `files.report`、`files.text_report` | 完整 JSON 和文本报告。`errors` 与 `warnings` 各预览前 5 条，每条最多 512 字符，另有总数 |
+| `files.project`、`files.capx`、`files.c3p`、`files.zip`、`files.addon_pack` | 按实际生成情况返回目录工程入口、单文件、分享包和独立扩展包 |
+| `files.compatibility`、`files.preview` | C3 兼容副本、本地预览副本。`disabled_actions` 记录副本禁用的已识别动作 |
+| `missing_addons`、`omitted_blocks`、`unknown_properties`、`extra_data` | 缺失扩展、遗漏事件块数、未知属性数及未支持的附加数据标记。请连同 `validation` 与报告一起核对 |
+
+## Construct 2 / 3 通用 Skill
+
+将 `ConstructRecover-Skill-Windows-x64.zip` 中的 `construct-recover` 目录解压到当前用户的技能目录（本机默认 `~/.codex/skills`）。同一个 Skill 自动识别 C2 和 C3，已包含 CLI、映射说明和预览排错文档。请保留包内目录结构。使用 [Skill 源文件](skills/construct-recover/SKILL.md) 时，可将构建好的 `ConstructRecover-CLI.exe` 放入该 Skill 的 `scripts` 目录，或从仓库根目录运行源码。
+
+> 用 $construct-recover 检查这两个本地导出并恢复工程，列出可打开的工程、缺失扩展和未转换的事件。
+
+## 通用命令行选项
 
 ~~~powershell
 python -X utf8 src/main.py ./www --inspect -o ./results
@@ -93,6 +130,7 @@ python -X utf8 src/main.py --help
 | 选项 | 用途 |
 | --- | --- |
 | `--reference` | C2 用同源 CAPROJ 或 CAPX 补充名称，C3 可选同源 C3P 或 project.c3proj |
+| `--compare-source` | 仅限已有 C2 工程，对照同源 data.js 核对事件、变量和实例初值。已编辑的工程建议先单独检查 |
 | `--local-preview` | 从 C3 导出另存本地预览副本，禁用已识别的网址请求与跳转 |
 | `--refs` | 指定同一次导出的引用表 |
 | `--addons`、`--mapping` | 补充扩展定义或手工映射，详见 [Mapping.md](Mapping.md) |
@@ -101,13 +139,7 @@ python -X utf8 src/main.py --help
 
 C2 批处理时同时查看 `status` 和 `addon_pack`。前者记录工程恢复状态，后者的 `missing` 按 ID 列出还需另装的组件。仅分析或关闭打包时也会检查能生成哪些扩展。通过 `addon_pack.archive` 确认本次实际生成的扩展 ZIP。普通工程 ZIP 不含此包。
 
-## Construct 2 专用 Codex Skill
-
-将 [skills/c2-project-recovery](skills/c2-project-recovery) 整个目录复制到本机的 Codex 技能目录，默认路径为 `~/.codex/skills/c2-project-recovery`。已安装同名版本时请先核对本地改动。Skill 带有独立脚本和参考文档，恢复脚本使用上面的 Python 依赖。
-
-示例请求
-
-> 用 $c2-project-recovery 分析 ./www，恢复可编辑工程，核对事件、资源和插件，生成 CAPX 和配套扩展包。
+已有 C2 工程只复制工程引用的文件。重打包前请另行核对脚本动态加载的旁置文件。对照原导出后可在报告的 `validation` 查看 `review`、`additional_sids` 和 `moved_events`，核对有意改动的内容。
 
 ## 测试与 Windows 构建
 
@@ -117,7 +149,7 @@ python -m pip install pyinstaller
 .\build.ps1
 ~~~
 
-构建成功后，仓库根目录会生成 ConstructRecover-2.0.6.exe 和 `ConstructRecover.exe`。使用 `python -B -X utf8 dev/release_check.py` 做独立程序回归，可在命令末尾追加多个测试导出目录。若有可信的本机 SDK，可选运行 `node dev/editor_check.cjs "<C2目录>/exporters/html5"` 检查编辑器声明和模拟回调。运行 `python -B -X utf8 dev/package.py` 可分别打包便携程序与源码。更多操作见 [使用说明](使用说明.txt)。
+默认构建 GUI 和 CLI，并各保留一个带版本号的副本。使用 `./build.ps1 -Target CLI` 或 `./build.ps1 -Target GUI` 可单独构建。使用 `python -B -X utf8 dev/release_check.py` 做独立程序回归，可在命令末尾追加多个测试导出目录。若有可信的本机 SDK，可选运行 `node dev/editor_check.cjs "<C2目录>/exporters/html5"` 检查编辑器声明和模拟回调。运行 `python -B -X utf8 dev/package.py` 会核验并生成 GUI、CLI、独立 Skill 和源码四个 ZIP，打包前应完整构建两个程序。更多操作见 [使用说明](使用说明.txt)。
 
 ## C2 恢复范围
 

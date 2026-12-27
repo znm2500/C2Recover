@@ -108,6 +108,8 @@ def project_files(path):
         yield path.name, lambda name: child(path.parent, name).read_bytes()
         return
     with zipfile.ZipFile(path) as archive:
+        require(len(archive.infolist()) < 150000 and sum(i.file_size for i in archive.infolist()) <= 8 * 1024**3,
+                'Archive is too large. Select an unpacked project instead.')
         members = {}
         seen = set()
         for entry in archive.infolist():
@@ -240,6 +242,7 @@ def check(project, read, source=None):
         require(doc.tag == tag, f'Unexpected root {doc.tag} in {name}')
         return doc
     root = xml(project, 'c2project')
+    frame_count = 0
     names, variables, records, members, kinds = {}, {}, {}, defaultdict(list), {}
     for node in [*root.iter('object-type'), *root.iter('family')]:
         name = node.get('name')
@@ -263,6 +266,7 @@ def check(project, read, source=None):
             count = int(anim.get('framecount', len(frames)))
             # Some old projects only store framecount and the PNGs.
             require(count >= 0 and (not frames or len(frames) == count), f'Frame count mismatch on {name}')
+            frame_count += count
             for index in range(count):
                 frame = f'Animations/{name}/{anim.get("name")}/{index:03}.png'
                 require(take(frame).startswith(b'\x89PNG\r\n\x1a\n'), f'Bad frame {frame}')
@@ -358,6 +362,8 @@ def check(project, read, source=None):
     if disabled:
         hints.append(f'{disabled} explicitly disabled nodes, including {len(disabled_actions)} actions. See disabled_actions.')
     result = {'project': project, 'layouts': len(layout_names), 'event_sheets': len(sheets), 'instances': len(records),
+              'objects': sum(1 for _ in root.iter('object-type')), 'families': sum(1 for _ in root.iter('family')),
+              'frames': frame_count,
               'project_files': len(used), 'project_events': event_totals(counts), 'disabled_nodes': disabled,
               'disabled_actions': disabled_actions, 'review': hints}
     if source:

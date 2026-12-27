@@ -1,4 +1,0 @@
-interface:
-  display_name: "Construct 2 工程恢复"
-  short_description: "从本地 C2 导出恢复可编辑工程，核对事件、资源和第三方扩展并单独打包"
-  default_prompt: "用 $c2-project-recovery 分析本地 Construct 2 导出，恢复可编辑工程，核验后分别打包工程与配套扩展并列出缺项。"
