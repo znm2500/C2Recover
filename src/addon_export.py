@@ -21,7 +21,7 @@ from reader import expect, path_part, read_text
 
 SHADER_HEAD = re.compile(r'''(?m)^[ \t]*cr\.shaders\[(["'])([\w-]+)\1\]\s*=\s*\{\s*src\s*:\s*''')
 SHADER_JOIN = re.compile(r'''\s*\.join\(\s*(["'])\\n\1\s*\)\s*,''')
-SHADER_FIELD = re.compile(r'\s*([a-zA-Z]+)\s*:\s*(true|false|\d{1,6})\s*,')
+SHADER_FIELD = re.compile(r'\s*([a-zA-Z]+)\s*:\s*(true|false|-?\d{1,6})\s*,')
 SHADER_PARAMS = re.compile(r'\s*parameters\s*:\s*')
 SHADER_FLAGS = {'extendBoxHorizontal','extendBoxVertical','crossSampling','preservesOpaqueness','animated','blendsBackground'}
 START = re.compile(r'(?m)^[ \t]*cr\.(plugins_|behaviors)\.(\w+)\s*=\s*function\s*\(\s*runtime\s*\)')
@@ -63,7 +63,7 @@ def shader_at(text,start):
     while field := SHADER_FIELD.match(text,pos):
         key,val = field.groups()
         expect(key in SHADER_FLAGS and key not in flags,'未知或重复的效果设置 '+key)
-        expect(val.isdecimal()==key.startswith('extendBox'),'错误的效果设置 '+key)
+        expect(val.lstrip('-').isdecimal()==key.startswith('extendBox'),'错误的效果设置 '+key)
         flags[key] = val
         pos = field.end()
     head = SHADER_PARAMS.match(text,pos)
@@ -104,6 +104,9 @@ def resolve_effects(model):
             spec = dict(name=key,author='C2Recover',compat=True,params=[p[0] for p in shader[2]])
             if key in known and known[key].get('custom'):
                 # A saved compatibility mapping may be reused only with identical uniform order.
+                if key=='seamlessmask' and not known[key].get('compat') and known[key].get('params')==spec['params']:
+                    model.shaders[key]=shader
+                    continue
                 if not known[key].get('compat') or any(known[key].get(field)!=spec[field] for field in ('name','author','params')):
                     continue
             known[key] = spec
@@ -193,6 +196,9 @@ def methods(script):
 
 
 def plugin_files(model,category,key,meta,blocks):
+    if (category,key) in getattr(model,'local_components',{}):
+        from local_components import package
+        return package(model,category,key)
     expect(key in SPECS and meta.get('compat'),'使用外部定义，仍需安装对应的原版组件。')
     script = component_code(model.runtime_code,blocks.get((category,key),[]),key)
     available = methods(script)
@@ -251,9 +257,12 @@ def prepare_addons(model,stage,write_pack):
     for group,keys in model.addons.items():
         for key in keys:
             meta = model.db[group][key]
-            mapping.setdefault(group,{})[key] = {k:v for k,v in meta.items() if k!='custom'}
+            mapping.setdefault(group,{})[key] = {k:v for k,v in meta.items() if k not in ('custom','installed')}
             try:
-                if group=='effects':
+                if group=='effects' and (group,key) in model.local_components:
+                    from local_components import local_effect_files
+                    entries=local_effect_files(model.local_components[group,key])
+                elif group=='effects':
                     expect(key in model.shaders,'需要提供对应的效果 XML 和 FX。')
                     entries = effect_files(key,model.shaders[key],meta)
                 else:

@@ -76,6 +76,32 @@ def settings(tokens):
     raise RecoveryError('未找到可静态读取的插件或行为声明。')
 
 
+def editor_text(file):
+    code=read_text(file)
+    common=file.with_name('common.js')
+    if 'easeNamesString' in code and common.is_file() and common.resolve().parent==file.resolve().parent:
+        js=read_text(common)
+        if re.search(r"easeNames\s*=\s*Object\.keys\(EasingFunctions\)",js) and "easeNames.join('|')" in js:
+            tokens=[m[0] for m in TOKEN.finditer(js) if not m[0].startswith(('//','/*'))]
+            for i,t in enumerate(tokens):
+                if t=='EasingFunctions' and tokens[i+1:i+3]==['=','{']:
+                    parts,_=enclosed(tokens,i+2)
+                    if parts and all(len(a)>2 and a[1]==':' and a[0].isidentifier() for a in parts):
+                        code=re.sub(r'\beaseNamesString\b',json.dumps('|'.join(a[0] for a in parts)),code)
+                    break
+    return code
+
+
+def variant(spec,kind,name,shape):
+    choices=spec.get('variants',{}).get(kind,{}).get(name)
+    if not choices:
+        return spec[kind][name]
+    matches=[entry for entry,types in choices if len(types)==len(shape) and
+             all(a is None or a==b for a,b in zip(types,shape))]
+    expect(len(matches)==1,f'{name} 无法按参数 {shape} 唯一区分编辑器编号，请核对映射。')
+    return matches[0]
+
+
 def parse_addon(code):
     tokens=[m[0] for m in TOKEN.finditer(code) if not m[0].startswith(('//','/*'))]
     typ,meta=settings(tokens)
@@ -85,32 +111,55 @@ def parse_addon(code):
     params=[];i=0
     seen_ids={'cnds':set(),'acts':set()}
     deprecated=set()
+    counters={}
+    types=[]
+    signatures={}
+    param_types={'AddNumberParam':0,'AddStringParam':1,'AddComboParam':3,'AddObjectParam':4,
+                 'AddLayoutParam':6,'AddAnyTypeParam':7,'AddCmpParam':8,'AddKeybParam':9,'AddVariadicParams':13}
     while i+1<len(tokens):
         t=tokens[i]
         if t in ('CreateIDEBehaviorType','CreateIDEObjectType'):
             break
+        if t in ('cnd_id','act_id') and tokens[i+1]=='=':
+            expect(i and tokens[i-1]=='var' and tokens[i+2].isdigit() and tokens[i+3]==';' and t not in counters,
+                   '不支持动态修改的 ACE 计数器')
+            counters[t]=int(tokens[i+2])
         if tokens[i+1]!='(' or not (t.startswith('Add') or t=='Property'):
             i+=1;continue
         args,end=enclosed(tokens,i+1);i=end+1
         if t=='AddComboParamOption':continue
         if t.endswith(('Param','Params')):
             index=number(args[3]) if len(args)>3 else len(params)
+            types.append(param_types.get(t))
             params.append([index,literal(args[0]) or 'Value '+str(len(params)+1)])
         elif t in ('AddCondition','AddAction'):
             cat='cnds' if t=='AddCondition' else 'acts'
-            ident=number(args[0]);name=literal(args[-1]) if len(args) in (6,7) else None
-            expect(name and (name not in meta[cat] or (cat,name) in deprecated) and ident not in seen_ids[cat],f'{key} 含有动态或重复的 {cat} 声明。')
-            if any(token.endswith('_deprecated') for token in args[1]):
-                deprecated.add((cat,name))
+            counter=args[0][0]
+            if counter in counters and args[0]==[counter,'+','+']:
+                ident=counters[counter]
+                counters[counter]+=1
             else:
-                deprecated.discard((cat,name))
+                ident=number(args[0])
+            name=literal(args[-1]) if len(args) in (6,7) else None
+            expect(name and ident not in seen_ids[cat],f'{key} 含有动态或重复的 {cat} 声明。')
             expect(len({p[0] for p in params})==len(params),f'{key}.{name} 参数 ID 冲突。')
             seen_ids[cat].add(ident)
-            meta[cat][name]=[ident,literal(args[2]) or name,params]
-            params=[]
+            entry=[ident,literal(args[2]) or name,params]
+            old=any(token.endswith('_deprecated') for token in args[1])
+            if name not in meta[cat] or ((cat,name) in deprecated and not old):
+                meta[cat][name]=entry
+                signatures[cat,name]=types
+                if old:
+                    deprecated.add((cat,name))
+                else:
+                    deprecated.discard((cat,name))
+            elif not old:
+                variants=meta.setdefault('variants',{}).setdefault(cat,{})
+                variants.setdefault(name,[[meta[cat][name],signatures[cat,name]]]).append([entry,types])
+            types=[];params=[]
         elif t=='AddExpression':
             name=literal(args[4]);expect(name,f'{key} 包含动态表达式名。')
-            meta['exps'].append(name);params=[]
+            meta['exps'].append(name);params=[];types=[]
         elif t=='Property':
             kind=PROPERTIES.get(''.join(args[0]))
             if kind==6:continue
@@ -146,7 +195,7 @@ def candidates(source):
                         yield item.filename,data
         else:
             expect(path.name.lower()=='edittime.js' or path.suffix.lower()=='.xml','需要 edittime.js、效果 XML、.c2addon 或扩展目录。')
-            yield path.name,read_text(path)
+            yield path.name,editor_text(path) if path.suffix.lower()==".js" else read_text(path)
         return
     root=path/'exporters/html5'
     if (path/'Construct2.exe').is_file() and root.is_dir():
@@ -158,7 +207,7 @@ def candidates(source):
             if not file.is_file() or not file.resolve().is_relative_to(path):continue
             if file.name.lower()!='edittime.js' and file.suffix.lower()!='.xml':continue
             if file.stat().st_size>8*1024*1024:continue
-            try:text=read_text(file)
+            try:text=editor_text(file) if file.name.lower()=="edittime.js" else read_text(file)
             except UnicodeDecodeError:continue
             if file.name.lower()=='edittime.js' or '<c2effect' in text:
                 yield str(file.relative_to(path)),text
@@ -180,7 +229,7 @@ def import_addons(source,db,components,warn):
         if (category,key) in seen:
             expect(seen[category,key]==spec,f'扩展目录里有两份不同的 {category}/{key}。请仅选择匹配版本。')
             continue
-        if current.get('custom'):
+        if current.get('custom') and not current.get('installed'):
             continue
         # Keep the parsed declaration separate from our internal 'custom' flag so
         # identical copies are not mistaken for different versions.

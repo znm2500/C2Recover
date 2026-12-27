@@ -5,11 +5,15 @@ import hashlib,zipfile,tempfile,sys,subprocess,shutil,os,json
 base=Path(__file__).resolve().parents[1]
 portable=['C2Recover.exe','使用说明.txt','Mapping.md']
 source=['build.ps1','requirements.txt','README.md','Mapping.md','使用说明.txt',
-        'tests/examples.py','tests/test_recover.py','tests/test_addons.py','dev/icon.py',
+        'tests/test_minified.py','dev/validate_minified.py','src/jsmatch.py','src/minified.py','src/sidmatch.py','tests/examples.py','tests/test_recover.py','tests/test_addons.py','dev/icon.py',
         'dev/sample_check.py','dev/release_check.py','dev/package.py','dev/collect.cjs','dev/effects.py','dev/editor_check.cjs',
-        'src/addons.py','src/addon_export.py','src/compat.py','src/c2_check.py','src/catalog.json','src/events.py','src/icon.ico','src/main.py',
-        'src/model.py','src/project.py','src/reader.py','src/recover_app.py']
+        'src/addons.py','src/addon_export.py','src/compat.py','src/c2_check.py','src/catalog.json','src/signatures.json','src/events.py','src/icon.ico','src/main.py',
+        'src/local_components.py','src/model.py','src/project.py','src/reader.py','src/recover_app.py']
 
+
+library = sorted(f.relative_to(base).as_posix() for f in (base/'C2Components').rglob('*') if f.is_file())
+portable.extend(library)
+source.extend(library)
 
 def build(filename,files):
     output=base/filename

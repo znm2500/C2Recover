@@ -1,10 +1,10 @@
-# C2Recover 1.1
+# C2Recover 1.4.2
 
 从经典 Construct 2 的 HTML5 导出重建可编辑的 `.caproj` 目录工程和 `.capx` 单文件工程。可使用 Windows 图形界面、命令行批量处理，或在 Codex 中使用 [c2-project-recovery Skill](skills/c2-project-recovery/SKILL.md)。
 
 ## 从源码运行
 
-需要 Python 3.10 或更高版本和 Pillow。图形界面还需要 Tk。以下 PowerShell 命令从仓库根目录执行。
+需要 Python 3.10 或更高版本、Pillow 和 requirements.txt 所列的 Tree-sitter 依赖。图形界面还需要 Tk。以下 PowerShell 命令从仓库根目录执行。
 
 ~~~powershell
 python -m pip install -r requirements.txt
@@ -12,6 +12,18 @@ python -X utf8 src/main.py
 ~~~
 
 选择导出目录，保留图片、音频、数据、`c2runtime.js`、`objrefs.js` 和插件依赖。先点“仅分析”检查缺项，再点“开始恢复”。也可以直接把一个或多个导出拖到构建好的 Windows EXE 上。工具按每份导出自己的引用表和运行代码独立处理。
+
+## 压缩游戏恢复（1.3）
+
+在高级选项的「C2 运行库」选择 Construct 2 安装目录或 exporters/html5。也可设置 C2_HTML5 环境变量。非标准安装路径请手动选择。工具使用 Tree-sitter 静态分析运行库，按调用位置推断方法分组，比较函数结构、常量、顺序和触发关系。未执行游戏脚本。原版工程可选，按 SID 提供补充证据，事件块 SID 能被 5 整除的事件保留用于交叉验证。
+
+命令示例
+    C2Recover-1.4.2.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
+    C2Recover-1.4.2.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
+
+修改 reference-map.json 顶层 refs 数组中的空字符串或错误项，保持下标和 fingerprint 不变。选择「指定引用表」或用 --refs 重新导入，同时保留原来的 SDK 和扩展定义。引用格式例如 Sprite、Sprite.acts.SetPos、System.cnds.EveryTick、Sprite.exps.X。运行库、表或数据指纹不一致会拒绝导入。旧版纯数组没有指纹，仅可手工指定同一次导出的引用表。usage 记录证据、冲突和调用位置，位置依次为事件表、块 SID、动作或条件 SID、可选的参数下标。high 代表规则接受，不代表人工验证。
+
+组件不明时输出诊断。事件不明时状态为 partial，CLI 返回非零，隔离整个事件块和依赖的 Else，原始事件树保存在 unresolved-events.json。部分工程仅用于编辑核对。暂不支持任意代码混淆、动态生成的引用表和所有第三方扩展。压缩版通常不能生成兼容扩展包，打开工程需要匹配的插件和效果。
 
 ## 第一次打开恢复的工程
 
@@ -57,7 +69,7 @@ python -m pip install pyinstaller
 .\build.ps1
 ~~~
 
-构建成功后，仓库根目录会生成 `C2Recover.exe`。使用 `python -B -X utf8 dev/release_check.py` 做独立程序回归，可在命令末尾追加多个测试导出目录。若有可信的本机 SDK，可选运行 `node dev/editor_check.cjs "<C2目录>/exporters/html5"` 检查编辑器声明和模拟回调。运行 `python -B -X utf8 dev/package.py` 可分别打包便携程序与源码。更多操作见 [使用说明](使用说明.txt)。
+构建成功后，仓库根目录会生成 C2Recover-1.4.2.exe 和 `C2Recover.exe`。使用 `python -B -X utf8 dev/release_check.py` 做独立程序回归，可在命令末尾追加多个测试导出目录。若有可信的本机 SDK，可选运行 `node dev/editor_check.cjs "<C2目录>/exporters/html5"` 检查编辑器声明和模拟回调。运行 `python -B -X utf8 dev/package.py` 可分别打包便携程序与源码。更多操作见 [使用说明](使用说明.txt)。
 
 ## 恢复范围
 

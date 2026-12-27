@@ -44,6 +44,23 @@ class AddonTests(unittest.TestCase):
         path.write_text(json.dumps({'plugins':{PAD:meta}}),encoding='utf-8')
         return path
 
+    def test_native_editor_bindings(self):
+        # Native C2 loads ACEs by number even when the XML name is correct.
+        for plugin,conditions,actions in [
+            ('C2Extender', {'OnPreloadCompleted':0,'IsFullscreen':2}, {'SetWindowSize':9}),
+            ('Tween', {'onEnd':0,'isTweening':1}, {'stop':2,'setupTween':3}),
+            ('SkymenSFPlusPLus', {}, {'SetText':0,'SetScale':2,'SetCharacterWidth':5}),
+            ('SkymenSFPPP', {'IsTyping':5}, {'SetText':0,'Typewrite':7,'SkipTypewriter':11}),
+            ('ValerypopoffEase', {}, {'Terminate':5,'TerminateAll':6}),
+        ]:
+            _,_,editor = parse_addon(declarations(plugin))
+            for kind,bindings in [('cnds',conditions),('acts',actions)]:
+                for name,expected in bindings.items():
+                    self.assertEqual(editor[kind][name][0],expected,(plugin,name))
+        props = metadata('SkymenSFPlusPLus')['props']
+        self.assertEqual(props[8][2][1],'Center')
+        self.assertEqual([p[1] for p in props[12:]],['Char width JSON','Space char width','Clamp Alignement'])
+
     def test_editor_metadata_and_ids(self):
         for key,spec in SPECS.items():
             with self.subTest(key=key):

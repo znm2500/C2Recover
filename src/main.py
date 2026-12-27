@@ -13,7 +13,8 @@ def parser():
     cli = argparse.ArgumentParser(description='将经典 Construct 2 HTML5 导出还原为可编辑工程。')
     cli.add_argument('inputs',type=Path,nargs='*',help='导出目录、data.js、data.json 或 ZIP，可输入多项')
     cli.add_argument('-o','--output',type=Path,help='输出父目录，每次都新建时间目录')
-    cli.add_argument('--reference',type=Path,help='可选同源参考工程 CAPROJ 或 CAPX，用于按 SID 补齐名称')
+    cli.add_argument('--sdk',type=Path,help='压缩引用识别所用的 C2 安装目录或 exporters/html5，builtin 仅使用内置特征')
+    cli.add_argument('--reference',type=Path,help='可选同源参考工程 CAPROJ 或 CAPX，用于匹配组件、事件 ID 和名称')
     cli.add_argument('--refs',type=Path,help='可选引用表 JS 或按下标排列的 JSON 字符串数组')
     cli.add_argument('--mapping',type=Path,help='可选额外组件和 ACE 映射 JSON')
     cli.add_argument('--addons',type=Path,help='可选扩展目录、C2 安装目录、.c2addon、edittime.js 或效果 XML')
@@ -30,7 +31,7 @@ def parser():
 
 def options(args,source):
     return Options(source,args.output,args.reference,args.refs,args.mapping,not args.no_guards,
-                   args.zip,args.inspect,not args.no_capx,args.name,args.addons,not args.no_addon_pack)
+                   args.zip,args.inspect,not args.no_capx,args.name,args.addons,not args.no_addon_pack,args.sdk)
 
 
 def cli(args):
@@ -97,7 +98,7 @@ def gui(args,smoke=False):
     queue=Queue();jobs=[];outputs=[];widgets=[];busy=False
     source=tk.StringVar(value=str(args.inputs[0]) if args.inputs else '')
     dest=tk.StringVar(value=str(args.output or ''))
-    vars_={key:tk.StringVar(value=str(getattr(args,key) or '')) for key in ('reference','refs','mapping','addons')}
+    vars_={key:tk.StringVar(value=str(getattr(args,key) or '')) for key in ('reference','refs','mapping','addons','sdk')}
     g=tk.BooleanVar(value=not args.no_guards);z=tk.BooleanVar(value=args.zip);c=tk.BooleanVar(value=not args.no_capx)
     pack_addons=tk.BooleanVar(value=not args.no_addon_pack)
     status=tk.StringVar(value='就绪'); location=tk.StringVar(value='未指定时，保存在输入旁的 C2-Recovered 目录。')
@@ -137,10 +138,11 @@ def gui(args,smoke=False):
             body.rowconfigure(9,weight=0);body.rowconfigure(6,weight=1)
             extra.grid(row=6,column=0,sticky='new');advanced.configure(text='返回记录  –')
     advanced=button(prefs,'高级选项  +',toggle,flat=True);advanced.pack(side='right')
-    label(extra,'高级选项均可留空。请仅使用和当前导出相匹配的参考文件。',9,muted).grid(row=0,column=0,sticky='w')
+    label(extra,'压缩游戏请指定 C2 运行库。引用表可选择 reference-map.json。',9,muted).grid(row=0,column=0,sticky='w')
     for row,(key,title) in enumerate([('reference','同源参考工程'),('refs','指定引用表'),('mapping','扩展映射 JSON')],1):
         add_row(extra,row,vars_[key],[(title,key)])
     add_row(extra,4,vars_['addons'],[('扩展目录','folder'),('扩展文件','addon')])
+    add_row(extra,5,vars_['sdk'],[('C2 运行库','folder')])
     widgets.append(advanced)
     progress=ttk.Progressbar(body,mode='indeterminate');progress.grid(row=7,column=0,sticky='ew',pady=(unit(9),unit(9)))
     heading=tk.Frame(body,bg=bg);heading.grid(row=8,column=0,sticky='ew',pady=(0,unit(6)))
@@ -173,7 +175,7 @@ def gui(args,smoke=False):
         if not paths[0]:
             status.set('请先选择导出目录或文件');state.configure(fg='#965319');return
         opts=[Options(p,path_value(dest.get()),*(path_value(vars_[k].get()) for k in ('reference','refs','mapping')),
-                      g.get(),z.get(),inspect,c.get(),args.name,path_value(vars_['addons'].get()),pack_addons.get()) for p in paths]
+                      g.get(),z.get(),inspect,c.get(),args.name,path_value(vars_['addons'].get()),pack_addons.get(),path_value(vars_['sdk'].get())) for p in paths]
         outputs.clear();missing_addons.clear();busy=True;progress.start(12);jobs.clear();folderbtn.configure(state='disabled')
         status.set('正在分析…' if inspect else '正在恢复…');state.configure(fg=teal)
         for item in widgets:item.configure(state='disabled')
@@ -198,7 +200,11 @@ def gui(args,smoke=False):
                 elif key=='error':jobs.append(False);write('无法处理  '+val)
                 elif key=='result':
                     outputs.append(val.folder);jobs.append(val.ok)
-                    if val.ok:
+                    if val.report.get('matches'):
+                        counts=list(val.report['matches'].values())
+                        write(f"压缩引用 {sum(c['resolved'] for c in counts)} / {sum(c['total'] for c in counts)}，详见 reference-map.json")
+                    if val.report.get('omitted_blocks'):write('部分恢复，隔离的原始事件见 unresolved-events.json')
+                    if val.ok or val.report.get('status')=='partial':
                         summary=val.report.get('summary',{});event_stats=val.report.get('source_events',{})
                         write(f"对象 {summary.get('objects',0)} 个，实例 {summary.get('instances',0)} 个，动作 {event_stats.get('actions',0)} 个，动画 {summary.get('frames',0)} 帧。")
                         if val.report.get('capx'):write('单文件工程  '+val.report['capx'])

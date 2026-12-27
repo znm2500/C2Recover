@@ -1,10 +1,27 @@
-C2 Recover 1.1  |  Windows 64 位
+C2 Recover 1.4.2
+请保留 EXE 旁的 C2Components 目录，供自动匹配插件版本和分类打包使用。仅安装报告中所需且本机尚未安装的组件。重复的 SID、UID 会在副本重新编号，请检查按编号查找对象的事件。
+
+C2 Recover 1.4.2  |  Windows 64 位
+
+压缩引用识别特征已内置，无需安装 C2 即可使用。命令行 --sdk builtin 可关闭本机 SDK 查找。第三方扩展和不同导出版本仍可能需要补充运行库、映射或同源参考工程。
 
 一键恢复
 把游戏的 www 文件夹、data.js、data.json 或 HTML5 导出 ZIP 拖到 C2Recover.exe 图标上。
 可同时拖入多个独立项目。也可双击程序选择目录、设置保存位置，再点「开始恢复」。
 保留原来的图片、音频、数据文件、c2runtime.js、objrefs.js 及插件的依赖脚本，单独一份 data.js 通常不够。
 程序可独立运行，无需 Python、Node.js 或联网。编辑与预览需要本机的 Construct 2。
+
+压缩游戏恢复（1.3）
+
+在高级选项的「C2 运行库」选择 Construct 2 安装目录或 exporters/html5。也可设置 C2_HTML5 环境变量。非标准安装路径请手动选择。工具使用 Tree-sitter 静态分析运行库，按调用位置推断方法分组，比较函数结构、常量、顺序和触发关系。未执行游戏脚本。原版工程可选，按 SID 提供补充证据，事件块 SID 能被 5 整除的事件保留用于交叉验证。
+
+命令示例
+    C2Recover-1.4.2.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
+    C2Recover-1.4.2.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
+
+修改 reference-map.json 顶层 refs 数组中的空字符串或错误项，保持下标和 fingerprint 不变。选择「指定引用表」或用 --refs 重新导入，同时保留原来的 SDK 和扩展定义。引用格式例如 Sprite、Sprite.acts.SetPos、System.cnds.EveryTick、Sprite.exps.X。运行库、表或数据指纹不一致会拒绝导入。旧版纯数组没有指纹，仅可手工指定同一次导出的引用表。usage 记录证据、冲突和调用位置，位置依次为事件表、块 SID、动作或条件 SID、可选的参数下标。high 代表规则接受，不代表人工验证。
+
+组件不明时输出诊断。事件不明时状态为 partial，CLI 返回非零，隔离整个事件块和依赖的 Else，原始事件树保存在 unresolved-events.json。部分工程仅用于编辑核对。暂不支持任意代码混淆、动态生成的引用表和所有第三方扩展。压缩版通常不能生成兼容扩展包，打开工程需要匹配的插件和效果。
 
 结果在哪里
 默认在导出目录旁的 C2-Recovered 下按工程名和时间创建新目录。完成后点击「打开结果目录」。
@@ -41,7 +58,7 @@ Objects.csv 和 Variables.csv 记录了恢复结果中的命名依据、索引�
 支持范围
 适合经典 C2 的 HTML5 JSON 数组导出，也可识别部分简单的字面量包装及已解包的 NW.js 资源目录。
 压缩包须包含实际导出文件。若只有游戏 EXE、C3 工程、改过结构的数据或无法辨认的引用表，不能保证恢复。
-完整重命名的压缩代码通常需要提供同一项目的引用表。缺图、未知插件或动作会显示缺项，不自动猜造实现。
+完整改名的压缩代码请先选择 C2 运行库。缺图、未知插件或动作会显示缺项，不自动猜造实现。
 游戏在运行时动态拼出的文件路径、插件版本差异、Tilemap 自定义碰撞、不同音频目录，以及导出丢失的名称、
 注释和禁用事件需要人工核实。含自定义 Tilemap 碰撞数据时另存 TilePolygons.json。
 结构校验会比较实例 UID、变量初值、事件 SID 与层级、引用资源，并回读压缩包。仍需在 C2 中预览关键路径。
@@ -54,3 +71,5 @@ $p.ExitCode
 另查 report.json 的 addon_pack.missing 确认需另装的扩展。没有第三方组件时不生成 addon_pack 字段。
 支持 --inspect、--no-guards、--no-capx、--no-addon-pack、--name、--reference、--refs、--addons 和 --mapping。
 目录结构与映射格式见 Mapping.md。只需日常双击使用时，单独复制 EXE 即可。
+1.4.2 自动从 C2Components/sdk.txt 指定的安装目录补充缺失的插件和行为。保留内置与手动映射。共用脚本名时按参数类型判断，无法区分时需核对。
+安装目录下的 effects 也会自动匹配，缺失或参数有差异的特效会使用本机 XML 和 FX。

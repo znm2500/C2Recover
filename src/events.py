@@ -116,7 +116,9 @@ class EventWriter:
                 expect(plugin == self.ref(self.objects[obj][1]), f'对象插件与引用不符 {self.names[obj]} [{idx}] {key}')
                 spec = self.db['plugins'].get(plugin, {})
             if fn in spec.get(kind, {}):
-                return spec[kind][fn]
+                from addons import variant
+                offset=9 if cond else 5
+                return variant(spec,kind,fn,tuple(p[0] for p in row[offset]) if len(row)>offset else ())
             expect(not behavior, f'未收录行为条件或动作 [{idx}] {key}。请核对行为定义。')
         custom = self.db[category][kind].get(fn)
         if isinstance(custom, list):
@@ -178,6 +180,8 @@ class EventWriter:
                         offset = 9 if cond else 5
                         params = row[offset] if len(row)>offset else []
                         try:
+                            if row[1] in self.tag_defaults:
+                                params=params+[[1,[2,""]]]
                             key = self.ref(row[1])
                             _,_,labels = self.metadata(row,cond)
                             if row[0]!=-1:
@@ -292,7 +296,10 @@ class EventWriter:
         if cond and row[5]:
             node.set('inverted','1')
         start = 9 if cond else 5
-        for j,z in enumerate(row[start] if len(row)>start else []):
+        params=row[start] if len(row)>start else []
+        if row[1] in self.tag_defaults:
+            params=params+[[1,[2,""]]]
+        for j,z in enumerate(params):
             pid,title = labels[j] if labels and j<len(labels) else (j, 'Value '+str(j+1))
             owner = obj
             if z[0] == 10 and (obj == -1 or self.ref(row[1]) == 'Multiplayer.acts.SyncObjectInstanceVar'):

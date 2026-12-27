@@ -13,7 +13,7 @@ from project import Project
 from addon_export import prepare_addons
 from reader import clean_file, expect, open_input
 
-VERSION = '1.1'
+VERSION = '1.3'
 
 
 @dataclass
@@ -30,6 +30,7 @@ class Options:
     name: str | None = None
     addons: Path | None = None
     addon_pack: bool = True
+    sdk: Path | None = None
 
 
 @dataclass
@@ -85,7 +86,12 @@ def make_archive(dest, entries):
 
 def format_report(body):
     header = {'ok':'已恢复并通过结构校验','inspect':'已完成静态分析，未生成工程','failed':'恢复未完成，未发布工程'}
+    header['partial']='部分恢复，已对保留的事件和资源完成结构校验'
     lines = [f'C2 Recover  {VERSION}',header[body['status']], '', '输入  '+body['source']]
+    if body.get('matches'):
+        lines+=['','压缩引用  reference-map.json']
+        for kind,c in body['matches'].items():
+            lines.append(f"{kind}  已确认 {c['resolved']}/{c['total']}  待核对 {c['ambiguous']}  未识别 {c['unknown']}")
     if body.get('errors'):
         lines += ['','需要处理']+['• '+str(x) for x in body['errors']]
     if body.get('project'):
@@ -138,11 +144,15 @@ def reports(folder,body,model):
     txt = format_report(body)
     (folder/'恢复报告.txt').write_text(txt,encoding='utf-8-sig')
     (folder/'report.json').write_text(json.dumps(body,ensure_ascii=False,indent=2),encoding='utf-8')
-    if model and model.refs:
+    if model and model.mapping_result:
+        (folder/'reference-map.json').write_text(json.dumps(model.mapping_result,ensure_ascii=False,indent=2),encoding='utf-8')
+        if model.original_sheets or body['status']=='failed':
+            (folder/'unresolved-events.json').write_text(json.dumps({'omitted_blocks':model.omitted,'sheets':model.original_sheets or model.sheets},ensure_ascii=False),encoding='utf-8')
+    elif model and model.refs:
         (folder/'references.json').write_text(json.dumps(model.refs,ensure_ascii=False,indent=2),encoding='utf-8')
     if model and model.imported:
         (folder/'addon-mapping.json').write_text(json.dumps(model.imported,ensure_ascii=False,indent=2),encoding='utf-8')
-    if model and body['status']!='ok' and isinstance(model.needed_refs,list) and model.needed_refs:
+    if model and not model.mapping_result and body['status']!='ok' and isinstance(model.needed_refs,list) and model.needed_refs:
         indices = model.needed_refs
         template = {'refs':model.refs or ['']*(indices[-1]['index']+1), 'usage':indices}
         (folder/'references-needed.json').write_text(json.dumps(template,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -174,7 +184,7 @@ def process(options,log=print):
             log('正在读取导出数据和引用表…')
             with open_input(src) as file:
                 model = Project(file, refs_file=options.refs, reference=options.reference,addons=options.addons,
-                                mapping=options.mapping,guards=options.guards,name=options.name)
+                                mapping=options.mapping,guards=options.guards,name=options.name,sdk=options.sdk)
                 model.analyze()
                 body.update(model.body())
                 if not model.errors:
@@ -200,12 +210,12 @@ def process(options,log=print):
                         if any(o[13] for o in model.objects):
                             poly = {model.names[i]:o[13] for i,o in enumerate(model.objects) if o[13]}
                             (stage/'TilePolygons.json').write_text(json.dumps(poly,ensure_ascii=False),encoding='utf-8')
-                        body['status'] = 'ok'
+                        body['status'] = 'partial' if model.omitted else 'ok'
                         if options.archive:
                             log('正在打包并回读 ZIP…')
                             reports(stage,body,model)
                             release = {model.slug+'/'+name:path for name,path in files.items()}
-                            for name in ('Objects.csv','Variables.csv','恢复报告.txt','report.json','TilePolygons.json'):
+                            for name in ('Objects.csv','Variables.csv','恢复报告.txt','report.json','reference-map.json','unresolved-events.json','TilePolygons.json'):
                                 if (stage/name).is_file():
                                     release[name] = stage/name
                             make_archive(stage/body['zip'],release)
@@ -223,10 +233,10 @@ def process(options,log=print):
             stage = Path(td)/'diagnostic'
             stage.mkdir()
         txt = reports(stage,body,model)
-        label = {'failed':'需核对','ok':'恢复','inspect':'分析'}[body['status']]
+        label = {'failed':'需核对','ok':'恢复','partial':'部分恢复','inspect':'分析'}[body['status']]
         title = model.slug if model else clean_file(src.stem)
         final = out/f'{title}-{label}-{stamp}'
         expect(not final.exists(),f'输出目录已存在 {final}')
         stage.rename(final)
     log(f'{label}结果已写入 {final}')
-    return Result(body['status']!='failed',final,txt,body)
+    return Result(body['status'] in ('ok','inspect'),final,txt,body)

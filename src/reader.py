@@ -173,6 +173,37 @@ def reference_table(text):
     return max(choices, key=len, default=[])
 
 
+def compressed_refs(root, usage, *, with_path=False):
+    """Derive group symbols from typed call sites. Never execute the runtime."""
+    if not usage:
+        return []
+    member = re.compile(r'([\w$]+)\.prototype\.([\w$]+)(?:\.|\[["\x27])([\w$]+)(?:["\x27]\])?')
+    for name in ('c2runtime.js','scripts/c2runtime.js','objrefs.js','scripts/objrefs.js'):
+        path = root/name
+        if not path.is_file() or not path.resolve().is_relative_to(root):
+            continue
+        text = read_text(path)
+        for match in re.finditer(r'\breturn\s*\[([^;{}]+)\]',text):
+            raw = re.sub(r'\s+', '', match[1]).split(',')
+            if len(raw)<=usage[-1]['index'] or '.prototype.' not in match[1]:
+                continue
+            groups = {}
+            for row in usage:
+                value = raw[row['index']]
+                kind = row['kind']
+                if kind in ('plugin','behavior'):
+                    if not re.fullmatch(r'[\w$]+',value):
+                        break
+                else:
+                    token = member.fullmatch(value)
+                    if not token or groups.setdefault(kind,token[2]) != token[2]:
+                        break
+            else:
+                if len(set(groups.values()))==len(groups):
+                    return (raw,path) if with_path else raw
+    return []
+
+
 def load_refs(root, override=None):
     options = [Path(override).resolve()] if override else [root/n for n in
                ('objrefs.js','c2runtime.js','scripts/objrefs.js','scripts/c2runtime.js','objrefs.json')]
@@ -187,7 +218,7 @@ def load_refs(root, override=None):
             refs = [normalize_ref(x) for x in entries]
         else:
             refs = reference_table(read_text(f))
-        if refs:
+        if refs and (override or not any('.' in v and not any(k in v for k in ('.acts.','.cnds.','.exps.')) for v in refs)):
             return refs, f.name
     return [], None
 
@@ -213,7 +244,7 @@ def load_reference(file):
 def catalog(extra=None):
     db = json.loads(read_text(Path(__file__).with_name('catalog.json')))
     add_builtin(db)
-    db['system'] = {'acts': {}, 'cnds': {}}
+    db['system'] = {'acts': {'WaitForSignal': [-41, 'Wait for signal', [[0, 'Tag']]], 'Signal': [-42, 'Signal', [[0, 'Tag']]], 'SetFullscreenQuality': [-40, 'Set fullscreen scaling', [[0, 'Quality']]]}, 'cnds': {'IsValueType': [-42, 'Is value type', [[0, 'Value'], [1, 'Type']]], 'IsNaN': [-37, 'Is number NaN', [[0, 'Number']]]}}
     db['common'] = {'acts': {}, 'cnds': {}}
     if extra:
         data = json.loads(read_text(Path(extra)))

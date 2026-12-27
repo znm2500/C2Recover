@@ -8,7 +8,7 @@ from c2_check import instances
 from events import EventWriter, children
 from addons import import_addons
 from addon_export import resolve_effects, runtime_text
-from reader import (RecoveryError, catalog, check_model, clean_file, expect, identifier, load_reference,
+from reader import (compressed_refs, RecoveryError, catalog, check_model, clean_file, expect, identifier, load_reference,
                     load_refs, path_part, read_json, read_text, relative, source_files)
 
 AUDIO = {'.ogg','.m4a','.wav','.mp3','.webm','.aac','.opus','.flac'}
@@ -53,7 +53,7 @@ def download_copies(files, data, project):
 
 
 class Model(EventWriter):
-    def __init__(self, data, *, refs_file=None, reference=None, mapping=None, guards=True, name=None, addons=None):
+    def __init__(self, data, *, refs_file=None, reference=None, mapping=None, guards=True, name=None, addons=None, sdk=None):
         self.data = Path(data).resolve()
         self.root = self.data.parent
         self.p = p = check_model(read_json(read_text(self.data)))
@@ -63,7 +63,15 @@ class Model(EventWriter):
         self.guards = guards
         self.instances = list(instances(p))
         self.files = source_files(self.root)
-        self.refs, self.runtime = load_refs(self.root,refs_file)
+        self.reference,self.sdk=reference,sdk
+        self.saved=self.mapping_result=self.original_sheets=None
+        self.match_counts,self.omitted={},[]
+        self.tag_defaults=set()
+        if refs_file and Path(refs_file).suffix.lower()=='.json':
+            payload=json.loads(read_text(Path(refs_file)))
+            if isinstance(payload,dict) and ('fingerprint' in payload or 'format' in payload):
+                self.saved=payload
+        self.refs,self.runtime=([],None) if self.saved is not None else load_refs(self.root,refs_file)
         self.ref_objects, self.ref_vars = load_reference(reference)
         self.db = catalog(mapping)
         self.addon_source, self.imported = addons, {}
@@ -136,7 +144,7 @@ class Model(EventWriter):
         self.vtypes[sid] = kind
 
     def body(self):
-        return {'title':self.title,'format':'Construct 2 HTML5','reference_table':self.runtime,
+        return {'title':self.title,'format':'Construct 2 HTML5','reference_table':self.runtime,'matches':self.match_counts,'omitted_blocks':self.omitted,
                 'window':self.p[10:12], 'first_layout':self.p[1], 'summary':self.stats,
                 'source_events':self.event_total,'components':self.components, 'requires_addons':self.addons,
                 'guards':self.guarded,'warnings':list(self.notices),'errors':self.diagnostics()}
@@ -165,8 +173,15 @@ class Model(EventWriter):
         self.stats.update({'source_images':len(self.images),'frames':self.frames,'textures':self.textures})
         self.references_needed()
         if not self.refs and (self.objects or self.p[2] or any(e[0] == 0 and (e[5] or e[6]) for s in self.sheets for e in children(s[1]))):
-            self.block('找不到可读引用表。请保留原始 objrefs.js 或 c2runtime.js。压缩改名版本可另选同一导出的引用表 JSON。','引用表')
-            return
+            from minified import resolve
+            if not resolve(self):
+                if self.saved is not None:
+                    self.block('无法匹配当前运行库的压缩映射。','引用表')
+                    return
+                self.block('找不到可读引用表。请保留原始 objrefs.js 或 c2runtime.js。','引用表')
+                return
+            if self.errors:
+                return
         if self.needed_refs and self.needed_refs[-1]['index']>=len(self.refs):
             self.block(f'引用表长度为 {len(self.refs)}，导出数据使用了下标 {self.needed_refs[-1]["index"]}。请核对版本。','引用表')
             return
@@ -187,7 +202,9 @@ class Model(EventWriter):
         for category, values in [('plugins', self.plugs),('behaviors',self.behs),('effects',self.fxids)]:
             self.components[category] = sorted(values)
         if self.addon_source:
-            self.imported = import_addons(self.addon_source,self.db,self.components,self.warn)
+            imported = import_addons(self.addon_source,self.db,self.components,self.warn)
+            for category,specs in imported.items():
+                self.imported.setdefault(category,{}).update(specs)
         if any(key not in self.db[group] or self.db[group][key].get('compat') or self.db[group][key].get('custom')
                for group,values in self.components.items() for key in values):
             self.runtime_code = runtime_text(self)
