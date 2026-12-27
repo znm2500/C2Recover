@@ -23,7 +23,7 @@ for (const [key,[code,meta]] of Object.entries(profiles)) {
     ACESDone(){ assert(!done && !params.length && !choices.length); done=true; }
   };
   for (const type of ['ObjectParam','NumberParam','StringParam','ComboParam','AnyTypeParam',
-                      'KeybParam','CmpParam','LayoutParam','VariadicParams']) {
+                      'KeybParam','CmpParam','LayoutParam','LayerParam','AudioFileParam','VariadicParams']) {
     env['Add'+type] = label => {
       assert(!done && label);
       assert.equal(Boolean(choices.length),type==='ComboParam');
@@ -56,15 +56,21 @@ for (const [key,[code,meta]] of Object.entries(profiles)) {
   const inst = type.CreateInstance({
     SetHotspot(v){assert(Number.isFinite(v.x) && Number.isFinite(v.y));}, SetSize(){}, EditTexture(){},
     GetSize:()=>({x:240,y:80}), GetTexture:()=>({GetImageSize:()=>({x:256,y:64})}),
-    GetBoundingQuad:()=>({tlx:8,tly:18}), GetAngle:()=>0.5, GetOpacity:()=>0.8
+    GetBoundingQuad:()=>({tlx:8,tly:18,trx:248,try_:18,blx:8,bly:98,brx:248,bry:98}), GetAngle:()=>0.5, GetOpacity:()=>0.8
   });
-  const renderer = {LoadTexture(){},ReleaseTexture(){},SetTexture(){},Quad(q,opacity){
+  const renderer = {LoadTexture(){},ReleaseTexture(){},SetTexture(){},
+    Fill(q,color){assert.equal(color,0); drawn++;},
+    Outline(q,color){assert.equal(color,0xffffff); drawn++;},
+    Quad(q,opacity){
     assert.equal(Object.keys(q).length,8); assert(Object.values(q).every(Number.isFinite));
     assert.equal(opacity,0.8); drawn++;
   }};
   inst.OnCreate(); inst.OnInserted(); inst.OnPropertyChanged('Hotspot');
   if (settings.type==='world') inst.properties.Text='ABC\nDE';
   inst.OnRendererInit(renderer); inst.Draw(renderer); inst.OnRendererReleased(renderer);
-  if (settings.type==='world') assert.equal(drawn,5);
+  if (settings.type==='world') assert.equal(drawn,key==='SkymenSFPlusPLus'?5:1);
+  if (key==='skwp_box') {
+    inst.properties.Fill='Yes'; inst.Draw(renderer); assert.equal(drawn,3);
+  }
 }
 console.log('SDK prelude + simulated editor callbacks OK:',Object.keys(profiles).length,'definitions,',total,'ACEs');

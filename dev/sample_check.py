@@ -81,7 +81,7 @@ def test(sample,exe):
         model=project('Independent','Layout 1',[[i,i==0,i!=0,False,False,False,False,False,False,False] for i in range(4)],objects,[l],[['Event sheet 1',items]])
         model['project'][10:12]=[640,480]
         save(folder,model,refs)
-        alone=work/'C2Recover.exe';shutil.copyfile(exe,alone)
+        alone=work/'ConstructRecover.exe';shutil.copyfile(exe,alone)
         result=subprocess.run([alone,'--quiet',folder,'--zip'],cwd=work,timeout=60,creationflags=subprocess.CREATE_NO_WINDOW)
         if result.returncode:
             raise RuntimeError(next(work.rglob('恢复报告.txt')).read_text('utf-8-sig'))
@@ -99,4 +99,4 @@ def test(sample,exe):
             print('SDK sample fixture OK',len(ace(saved)), 'condition/action records,',len(props(new)),'instances, two image pixel comparisons')
 
 
-if __name__=='__main__':test(Path(sys.argv[1]),base/'C2Recover.exe')
+if __name__=='__main__':test(Path(sys.argv[1]),base/'ConstructRecover.exe')

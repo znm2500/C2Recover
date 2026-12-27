@@ -8,12 +8,12 @@ import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 
-from examples import addon_demo, banner, pack
+from examples import act, addon_demo, banner, block, cnd, layer, obj, pack, project, save, world
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 from addons import parse_addon
-from compat import PARAM_TYPES, SPECS, declarations, metadata
+from compat import PARAM_TYPES, SPECS, declarations, metadata, parameter_issue
 from reader import catalog, read_text
 from recover_app import Options, process
 
@@ -184,6 +184,141 @@ class AddonTests(unittest.TestCase):
             self.runtime.write_text(broken,encoding='utf-8')
             r = self.recover(ok=False)
             self.assertIn(FX,r.text)
+
+    def test_disjoint_shader_table_preserves_inactive_values_without_rebinding(self):
+        code=read_text(self.runtime).replace('uniform mediump float mixLevel;',
+            'uniform float pixelWidth; uniform float mixLevel; uniform float phase;')
+        code=code.replace('["mixLevel",null,1]','["offset",null,1],["amplitude",null,0]')
+        data=json.loads(read_text(self.src/'data.js'))
+        data['project'][5][0][8][0][2].append(2)
+        (self.src/'data.js').write_text(json.dumps(data),encoding='utf-8')
+        self.runtime.write_text(code,encoding='utf-8')
+        result=self.recover()
+        self.assertTrue(any('offset, amplitude' in s for s in result.report['warnings']))
+        inactive=result.report['addon_pack']['inactive_effect_parameters']
+        self.assertEqual(inactive,{FX:['offset','amplitude']})
+        layout=ET.parse(result.folder/'Addon Demo/Layouts/Lobby.xml')
+        self.assertEqual(layout.findtext('.//offset'),'0.4')
+        self.assertEqual(layout.findtext('.//amplitude'),'2')
+        with zipfile.ZipFile(result.folder/result.report['addon_pack']['archive']) as z:
+            self.assertEqual(json.loads(z.read('manifest.json'))['inactive_effect_parameters'],inactive)
+            fx=z.read('effects/demo_shader.fx').decode()
+            self.assertIn('vec4(mixLevel)',fx)
+            self.assertIn('uniform mediump float offset;',fx)
+            xml=ET.fromstring(z.read('effects/demo_shader.xml'))
+            self.assertEqual([n.text for n in xml.iter('uniform')],['offset','amplitude'])
+        for broken in (code.replace('"offset"','"mixLevel"'),code.replace('"offset"','"amplitude"'),
+                       code.replace('uniform float phase;',''),code.replace('"offset"','"gl_bad"')):
+            self.runtime.write_text(broken,encoding='utf-8')
+            self.assertIn(FX,self.recover(ok=False).text)
+
+    def test_audio_helper_requires_adjacent_task_manager_and_audio_file(self):
+        from addon_export import component_code, runtime_blocks
+        key='Rex_audio_helper'
+        script='''cr.plugins_.Rex_audio_helper = function(runtime){};
+(function(){
+ var p=cr.plugins_.Rex_audio_helper.prototype;
+ p.Type=function(){};
+ p.Instance=function(){this.tasks=new cr.plugins_.Rex_audio_helper.TaskMgrKlass(this);};
+}());
+'''
+        helper='''(function () {
+ cr.plugins_.Rex_audio_helper.TaskMgrKlass = function(plugin){};
+}());
+'''
+        def extract(text):
+            return component_code(text,runtime_blocks(text)['plugins',key],key)
+        self.assertEqual(extract(script+helper+'var unrelated=1;'),script+helper)
+        for invalid in (script,script+helper[:-6],script+'var unrelated=1;'+helper):
+            with self.assertRaisesRegex(ValueError,'TaskMgrKlass'):
+                extract(invalid)
+        args=[[2,['hit',0]],[3,1],[7,[0,0]],[1,[2,'fx']],[0,[0,1]],[7,[0,0]]]
+        self.assertIsNone(parameter_issue(key,'acts','Play',args))
+        args[0]=[1,[2,'hit']]
+        self.assertIn('AudioFileParam',parameter_issue(key,'acts','Play',args))
+
+    def test_extended_fade_is_selected_by_use_and_never_replaces_stock(self):
+        refs=['cr.plugins_.Text','cr.behaviors.Fade','cr.behaviors.Fade.prototype.acts.SetAllAndStart',
+              'cr.behaviors.Fade.prototype.acts.RestartFade']
+        types=[obj('Label',0,101,behaviors=[['Transition',1,102]])]
+        item=[world(0,0,20,20),0,3,[],[[1,0,1,2,0]],['Test',0,'Arial,-20',0,1,1,4,0,0]]
+        layout=['Stage',480,270,False,'Start',120,[layer('Top',0,121,[item])],[],[]]
+        command=act(0,2,302,[[0,[0,2]],[0,[0,0]],[0,[0,1]],[3,1]],'Transition')
+        data=project('Fade demo','Stage',[[0,False]+[True]*8],types,[layout],[['Start',[block(301,[],[command])]]])
+        src=save(self.root/'extended'/'www',data,refs,external=True)
+        (src/'c2runtime.js').write_text('''cr.behaviors.Fade = function(runtime){};
+(function(){
+ var p=cr.behaviors.Fade.prototype;
+ p.Type=function(){};
+ p.Instance=function(){};
+ function Acts(){};
+ Acts.prototype.SetAllAndStart=function(a,b,c,d){};
+ p.acts=new Acts();
+}());
+''',encoding='utf-8')
+        result=self.recover(src.parent)
+        alias='C2Recover_Fade'
+        self.assertEqual(result.report['requires_addons'],{'behaviors':[alias]})
+        info=result.report['addon_pack']
+        self.assertEqual(info['available'],result.report['requires_addons'])
+        with zipfile.ZipFile(result.folder/info['archive']) as z:
+            prefix='exporters/html5/behaviors/'+alias+'/'
+            self.assertIn(b'cr.behaviors.C2Recover_Fade.prototype',z.read(prefix+'runtime.js'))
+            self.assertEqual(parse_addon(z.read(prefix+'edittime.js').decode())[1],alias)
+        saved=result.folder/'addon-mapping.json'
+        repeat=self.recover(src,mapping=saved)
+        self.assertTrue(repeat.report['addon_pack']['complete'])
+        for r in (result,repeat):
+            xml=ET.parse(r.folder/r.report['project'])
+            self.assertEqual([n.get('id') for n in xml.iter('behavior')],[alias,alias])
+        command[1]=3
+        del command[5:]
+        stock=save(self.root/'stock',data,refs)
+        for mapping in (None,saved):
+            r=self.recover(stock,mapping=mapping)
+            self.assertNotIn('addon_pack',r.report)
+            self.assertEqual(ET.parse(r.folder/r.report['project']).find('.//behavior').get('id'),'Fade')
+
+    def test_json_variadic_path_and_system_bindings_after_reordering(self):
+        refs=['cr.system_object.prototype.acts.SetMinimumFramerate','cr.plugins_.JSON.prototype.acts.LoadJSON',
+              'cr.system_object.prototype.cnds.IsOnPlatform','cr.plugins_.JSON','cr.plugins_.JSON.prototype.cnds.ForEachProperty']
+        args=[[3,0],[13,[1,[2,'items']],[0,[0,1]]]]
+        loop=cnd(0,4,305,args)
+        loop[4]=True
+        sheet=['Start',[block(300,[cnd(-1,2,301,[[3,0]])],
+                 [act(-1,0,302,[[0,[0,30]]]),act(0,1,303,[[1,[2,'{}']],*args])]),block(304,[loop],[])]]
+        layout=['Stage',480,270,False,'Start',120,[layer('Top',0,121,[])],[[None,0,1,[],[],[]]],[]]
+        data=project('Table','Stage',[[3]+[False]*9],[obj('Tree',3,101)],[layout],[sheet])
+        src=save(self.root/'nested'/'www',data,refs)
+        result=self.recover(src.parent)
+        xml=ET.parse(result.folder/'Table/Event sheets/Start.xml')
+        self.assertEqual(xml.find('.//condition').get('id'),'-32')
+        self.assertEqual(xml.find('.//action').get('id'),'-49')
+        self.assertEqual(xml.findtext('.//action[@sid="303"]/param[@id="2"]'),'"items"{###}1')
+        self.assertIn('cf_looping',declarations('JSON'))
+        self.assertIn('JSON',result.report['addon_pack']['missing']['plugins'])
+        self.assertIsNotNone(parameter_issue('JSON','acts','NewArray',[[3,2],[13]]))
+        from events import BUILTIN
+        self.assertEqual(BUILTIN['system']['cnds']['ObjectUIDExists'],-31)
+        self.assertEqual(BUILTIN['system']['cnds']['OnSaveFailed'],-43)
+
+    def test_world_plugin_colors_and_distinct_patch_signatures(self):
+        refs=['cr.plugins_.skwp_box','cr.plugins_.skwp_box.prototype.acts.SetBorderColor']
+        props=[2,'rgb(30,60,90)',1,'rgb(1,2,3)',1,4]
+        instance=[world(0,0,10,20),0,1,[],[],props]
+        layout=['Stage',480,270,False,'Start',120,[layer('Top',0,121,[instance])],[],[]]
+        sheet=['Start',[block(300,[],[act(0,1,301,[[0,[0,0]]])])]]
+        data=project('Colors','Stage',[[0,False]+[True]*8],[obj('Border',0,101)],[layout],[sheet])
+        result=self.recover(save(self.root/'box',data,refs))
+        xml=ET.parse(result.folder/'Colors/Layouts/Stage.xml')
+        for key,value in [('border-color','30,60,90'),('fill-color','1,2,3'),('hotspot','Center'),
+                          ('initial-visibility','Visible'),('fill','Yes')]:
+            self.assertEqual(xml.findtext('.//properties/'+key),value)
+        for key,arity in [('skwp_threePatch',2),('skwp_ninepatch',3)]:
+            self.assertEqual(metadata(key)['type'],'world')
+            for size in (2,3):
+                args=[[4,0],[0,[0,1]],[3,1]][:size]
+                self.assertEqual(parameter_issue(key,'acts','SetImageFromSpriteFrame',args) is None,size==arity)
 
     def test_parameter_kind_and_combo_bounds(self):
         data = json.loads(read_text(self.src/'data.js'))

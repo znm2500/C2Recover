@@ -17,6 +17,10 @@ __pycache__/
 /www/
 /results/
 C2-Recovered/
+C3-Recovered/
+*.c3p
+*.c3proj
+*.c3addon
 .c2-build-*/
 *.zip
 *.nw

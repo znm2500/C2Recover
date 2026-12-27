@@ -77,6 +77,9 @@ class Model(EventWriter):
         self.addon_source, self.imported = addons, {}
         self.runtime_code, self.shaders = '', {}
         self.notices, self.errors, self.components, self.addons = {}, {}, {}, {}
+        self.local_components,self.component_ids={},{}
+        from local_components import load_installed
+        load_installed(self)
         self.needed_refs = {}
         self.filemap, self.images, self.asset_names = {}, {}, {}
         self.locations = defaultdict(list)
@@ -144,15 +147,19 @@ class Model(EventWriter):
         self.vtypes[sid] = kind
 
     def body(self):
+        required = {group:[self.component_ids.get((group,k),k) for k in keys]
+                    for group,keys in self.addons.items()}
         return {'title':self.title,'format':'Construct 2 HTML5','reference_table':self.runtime,'matches':self.match_counts,'omitted_blocks':self.omitted,
                 'window':self.p[10:12], 'first_layout':self.p[1], 'summary':self.stats,
-                'source_events':self.event_total,'components':self.components, 'requires_addons':self.addons,
+                'source_events':self.event_total,'components':self.components, 'requires_addons':required,
                 'guards':self.guarded,'warnings':list(self.notices),'errors':self.diagnostics()}
 
     def analyze(self):
         if self.entered:
             return
         self.entered = True
+        from local_components import repair_numbers
+        repair_numbers(self)
         for i,o in enumerate(self.objects):
             self.location = f'对象 {i}'
             if o[6]:
@@ -205,9 +212,16 @@ class Model(EventWriter):
             imported = import_addons(self.addon_source,self.db,self.components,self.warn)
             for category,specs in imported.items():
                 self.imported.setdefault(category,{}).update(specs)
+                for key in specs:
+                    self.local_components.pop((category,key),None)
+        from compat import select_extended_behaviors
+        select_extended_behaviors(self)
         if any(key not in self.db[group] or self.db[group][key].get('compat') or self.db[group][key].get('custom')
                for group,values in self.components.items() for key in values):
             self.runtime_code = runtime_text(self)
+        from local_components import select_components, select_effects
+        select_components(self)
+        select_effects(self)
         resolve_effects(self)
         for category, values in self.components.items():
             for key in values:

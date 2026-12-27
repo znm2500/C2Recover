@@ -3,11 +3,12 @@ from pathlib import Path
 import hashlib,zipfile,tempfile,sys,subprocess,shutil,os,json
 
 base=Path(__file__).resolve().parents[1]
-portable=['C2Recover.exe','使用说明.txt','Mapping.md']
+portable=['ConstructRecover.exe','使用说明.txt','Mapping.md']
 source=['build.ps1','requirements.txt','README.md','Mapping.md','使用说明.txt',
-        'tests/test_minified.py','dev/validate_minified.py','src/jsmatch.py','src/minified.py','src/sidmatch.py','tests/examples.py','tests/test_recover.py','tests/test_addons.py','dev/icon.py',
+        'tests/test_minified.py','tests/test_installed.py','dev/validate_minified.py','src/jsmatch.py','src/minified.py','src/sidmatch.py','tests/examples.py','tests/test_recover.py','tests/test_addons.py','dev/icon.py',
         'dev/sample_check.py','dev/release_check.py','dev/package.py','dev/collect.cjs','dev/effects.py','dev/editor_check.cjs',
         'src/addons.py','src/addon_export.py','src/compat.py','src/c2_check.py','src/catalog.json','src/signatures.json','src/events.py','src/icon.ico','src/main.py',
+        'src/c3.py','src/c3_events.py','src/c3_catalog.json','tests/test_c3.py',
         'src/local_components.py','src/model.py','src/project.py','src/reader.py','src/recover_app.py']
 
 
@@ -23,7 +24,7 @@ def build(filename,files):
             for n in files:
                 src=base/n
                 assert src.is_file() and src.resolve().is_relative_to(base)
-                assert not n.lower().endswith(('.capx','.caproj','.ogg','skill.md'))
+                assert not n.lower().endswith(('.capx','.caproj','.c3p','.c3proj','.c3addon','.ogg','skill.md'))
                 z.write(src,n)
         with zipfile.ZipFile(stage) as z:
             assert z.testzip() is None and z.namelist()==files
@@ -36,16 +37,20 @@ def build(filename,files):
         else:
             sys.path.insert(0,str(base/'tests'))
             from examples import orbital
+            from test_c3 import demo
             game=orbital(Path(temp)/'Demo'/'www')
-            extracted=Path(temp)/'unpacked'/'C2Recover.exe'
-            subprocess.run([extracted,'--quiet','--zip',game],check=True,cwd=extracted.parent,
+            game3=demo(Path(temp)/'Demo3')
+            extracted=Path(temp)/'unpacked'/'ConstructRecover.exe'
+            subprocess.run([extracted,'--quiet','--zip',game,game3],check=True,cwd=extracted.parent,
                            creationflags=subprocess.CREATE_NO_WINDOW,timeout=120)
             report=json.loads(next((game.parent/'C2-Recovered').rglob('report.json')).read_text(encoding='utf-8'))
             assert report['status']=='ok' and report['validation']['project_files']==10
+            report=json.loads(next((game3.parent/'C3-Recovered').rglob('report.json')).read_text(encoding='utf-8'))
+            assert report['status']=='ok' and report['validation']['source_event_ids_matched']==4
         stage.replace(output)
     print(filename,len(files),output.stat().st_size,hashlib.sha256(output.read_bytes()).hexdigest())
 
 
 if __name__=='__main__':
-    build('C2Recover-Windows-x64.zip',portable)
-    build('C2Recover-Source.zip',source)
+    build('ConstructRecover-Windows-x64.zip',portable)
+    build('ConstructRecover-Source.zip',source)

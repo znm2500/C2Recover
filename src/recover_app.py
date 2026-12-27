@@ -1,5 +1,6 @@
-"""End-to-end C2 restoration with staged writes, verification and a separate report."""
+"""Construct 2 and 3 restoration with staged writes and verification."""
 from __future__ import annotations
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -9,11 +10,12 @@ import zipfile
 import xml.etree.ElementTree as ET
 from PIL import Image
 import c2_check
+import c3
 from project import Project
 from addon_export import prepare_addons
 from reader import clean_file, expect, open_input
 
-VERSION = '1.4.2'
+VERSION = '2.0.5'
 
 
 @dataclass
@@ -31,6 +33,7 @@ class Options:
     addons: Path | None = None
     addon_pack: bool = True
     sdk: Path | None = None
+    local_preview: bool = False
 
 
 @dataclass
@@ -87,7 +90,7 @@ def make_archive(dest, entries):
 def format_report(body):
     header = {'ok':'已恢复并通过结构校验','inspect':'已完成静态分析，未生成工程','failed':'恢复未完成，未发布工程'}
     header['partial']='部分恢复，已对保留的事件和资源完成结构校验'
-    lines = [f'C2 Recover  {VERSION}',header[body['status']], '', '输入  '+body['source']]
+    lines = [f'ConstructRecover  {VERSION}',header[body['status']], '', '输入  '+body['source']]
     if body.get('matches'):
         lines+=['','压缩引用  reference-map.json']
         for kind,c in body['matches'].items():
@@ -141,7 +144,7 @@ def format_report(body):
 
 
 def reports(folder,body,model):
-    txt = format_report(body)
+    txt = c3.report(body) if body.get('engine') == 'C3' else format_report(body)
     (folder/'恢复报告.txt').write_text(txt,encoding='utf-8-sig')
     (folder/'report.json').write_text(json.dumps(body,ensure_ascii=False,indent=2),encoding='utf-8')
     if model and model.mapping_result:
@@ -162,7 +165,19 @@ def reports(folder,body,model):
 def process(options,log=print):
     src = Path(options.source).expanduser().resolve()
     expect(src.exists(),f'找不到输入 {src}')
-    default = (src.parent if src.is_dir() or src.suffix.lower() in ('.zip','.nw') else src.parent.parent)/'C2-Recovered'
+    with ExitStack() as stack:
+        try:
+            file = stack.enter_context(open_input(src, allow_project=True))
+            mode = c3.detect(file)
+        except Exception as exc:
+            mode = 'project' if src.suffix.lower() in ('.c3p','.c3proj') else None
+            return _process(options, log, src, None, mode, exc)
+        return _process(options, log, src, file, mode)
+
+
+def _process(options, log, src, file, mode, read_error=None):
+    target = 'C3-Recovered' if mode or src.suffix.lower() in ('.c3p','.c3proj') else 'C2-Recovered'
+    default = (src.parent if src.is_dir() or src.suffix.lower() in ('.zip','.nw','.c3p') else src.parent.parent)/target
     out = Path(options.output).expanduser().resolve() if options.output else default
     try:
         out.mkdir(parents=True,exist_ok=True)
@@ -170,19 +185,38 @@ def process(options,log=print):
     except (PermissionError,OSError):
         if options.output:
             raise
-        out = Path.home()/'C2-Recovered'
+        out = Path.home()/target
         out.mkdir(exist_ok=True,parents=True)
         temp = tempfile.TemporaryDirectory(prefix='.c2-build-',dir=out)
         log(f'默认目录不能写入，结果将保存在 {out}')
     model = None
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-    body = {'source':src.name,'tool_version':VERSION,'status':'failed','errors':[]}
+    body = {'source':src.name,'tool_version':VERSION,'status':'failed','errors':[],'engine':'C2'}
     with temp as td:
         stage = Path(td)/'new'
         stage.mkdir()
         try:
-            log('正在读取导出数据和引用表…')
-            with open_input(src) as file:
+            if read_error:
+                if mode:
+                    body.update(engine='C3', input_type=mode, warnings=[])
+                raise read_error
+            if mode:
+                c3.recover(file, mode, options, stage, body, log)
+                if not options.inspect:
+                    root = (stage/body['project']).parent
+                    files = {p.relative_to(root).as_posix():p for p in root.rglob('*') if p.is_file()}
+                    body['c3p_members'] = make_archive(stage/body['c3p'], files)
+                    for key, subfolder in (('compatibility', 'compat'), ('preview', 'preview')):
+                        if body.get(key):
+                            copy = stage.parent/subfolder
+                            files = {p.relative_to(copy).as_posix():p for p in copy.rglob('*') if p.is_file()}
+                            make_archive(stage/body[key]['c3p'], files)
+                    if options.archive:
+                        body['zip'] = root.name+'-Recovered.zip'
+                        reports(stage,body,None)
+                        make_archive(stage/body['zip'], {p.name:p for p in stage.iterdir() if p.is_file()})
+            else:
+                log('正在读取 C2 导出数据和引用表…')
                 model = Project(file, refs_file=options.refs, reference=options.reference,addons=options.addons,
                                 mapping=options.mapping,guards=options.guards,name=options.name,sdk=options.sdk)
                 model.analyze()
@@ -228,13 +262,13 @@ def process(options,log=print):
                 message = f'当前导出格式或映射不兼容，{type(exc).__name__} {message}'
             body['errors'].append((model.location+'  ' if model else '')+message)
         if body['status']=='failed':
-            for key in ('project','capx','zip','capx_members','validation','addon_pack'):
+            for key in ('project','capx','c3p','zip','capx_members','c3p_members','validation','addon_pack','compatibility','preview'):
                 body.pop(key,None)
             stage = Path(td)/'diagnostic'
             stage.mkdir()
         txt = reports(stage,body,model)
         label = {'failed':'需核对','ok':'恢复','partial':'部分恢复','inspect':'分析'}[body['status']]
-        title = model.slug if model else clean_file(src.stem)
+        title = model.slug if model else clean_file(body.get('title') or src.stem)
         final = out/f'{title}-{label}-{stamp}'
         expect(not final.exists(),f'输出目录已存在 {final}')
         stage.rename(final)

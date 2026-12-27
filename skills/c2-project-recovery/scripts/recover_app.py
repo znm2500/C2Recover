@@ -13,7 +13,7 @@ from project import Project
 from addon_export import prepare_addons
 from reader import clean_file, expect, open_input
 
-VERSION = '1.3'
+VERSION = '1.4.4'
 
 
 @dataclass

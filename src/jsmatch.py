@@ -12,6 +12,11 @@ _ASSIGN = ts.Query(_LANGUAGE, """
 (assignment_expression left: (_) @left right: (_) @right)
 (variable_declarator name: (_) @left value: (_) @right)
 """)
+_INSTANCE_CALL = ts.Query(_LANGUAGE, """
+(call_expression
+  function: (member_expression object: (this) property: (property_identifier) @method)
+  arguments: (arguments) @args)
+""")
 _GROUPS = dict(condition="cnds", action="acts", expression="exps")
 
 
@@ -402,6 +407,65 @@ def _enhance(runtime,library,owners,lookup):
         if len(values)==1 and values.issubset(lookup.get(key,())):
             lookup[key]=list(values)
 
+
+def _sprite_animation_action(body, method, code):
+    """Trace the single argument within the Sprite scope, even after renaming."""
+    root = ts.Parser(_LANGUAGE).parse(body).root_node
+    if root.has_error:
+        return None
+    functions = defaultdict(list)
+    for key, rhs in _assignments(root):
+        if '.' in key and rhs.type == 'function_expression':
+            functions[key.rsplit('.', 1)[1]].append(rhs)
+    if len(functions[method]) != 1:
+        return None
+    action = functions[method][0]
+    params = action.child_by_field_name('parameters')
+    if _fingerprint(action, params) != (1, code) or len(params.named_children) != 1:
+        return None
+    arg = re.escape(params.named_children[0].text.decode())
+    fields = _fields(body)
+    # The savegame key cas names the speed field. Direction uses the same input.
+    if 'cas' in fields:
+        speed = re.escape(fields['cas'])
+        magnitude = rf'\{{this\.{speed}=(?:[\w$]+\.)?[\w$]+\({arg}\)[;,]'
+        direction = rf'this\.[\w$]+=\(?(?:{arg}>=0|0<={arg})\)?(?=[;,}}])'
+        if re.match(magnitude + direction, code):
+            return 'Sprite.acts.SetAnimSpeed'
+
+    # A frame setter queues the input. Only follow a unique, directly called
+    # instance helper that consumes that field and clamps the same frame index.
+    queued = re.match(rf'\{{this\.([\w$]+)={arg}[;,]', code)
+    calls = [m['method'][0].text.decode() for _, m in ts.QueryCursor(_INSTANCE_CALL).matches(action)
+             if not m['args'][0].named_child_count and _scope(m['method'][0]) == action]
+    if not queued or len(calls) != 1 or len(functions[calls[0]]) != 1:
+        return None
+    helper = functions[calls[0]][0]
+    if (_scope(helper.parent) != _scope(action.parent) or
+            helper.child_by_field_name('parameters').named_child_count):
+        return None
+    # Compare whole assignments. A string literal or a nested function that
+    # happens to mention the same frame array is not evidence of a frame change.
+    writes = defaultdict(set)
+    for _, match in ts.QueryCursor(_ASSIGN).matches(helper):
+        left, right = match['left'][0], match['right'][0]
+        if _scope(left) == helper:
+            field = re.sub(r'\s+', '', left.text.decode())
+            writes[field].add(re.sub(r'\s+', '', right.text.decode()))
+    pending = 'this.' + queued[1]
+    if '-1' not in writes.get(pending, ()):
+        return None
+    convert = re.compile(r'(?:[\w$]+\.)?[\w$]+\(' + re.escape(pending) + r'\)')
+    for frame, values in writes.items():
+        if not re.fullmatch(r'this\.[\w$]+', frame) or not any(map(convert.fullmatch, values)):
+            continue
+        if 'f' in fields and frame != 'this.' + fields['f']:
+            continue
+        if any(re.fullmatch(r'this\.[\w$]+\.frames\.length-1', v) for v in values):
+            return 'Sprite.acts.SetAnimFrame'
+    return None
+
+
 def _helpers(text, rows, answers, runtime):
     # Resolve ambiguous wrappers by looking through the called helper. No
     # minified identifier or object-table position is stable across builds.
@@ -430,7 +494,9 @@ def _helpers(text, rows, answers, runtime):
         if len(values)<2:
             continue
         selected=None
-        if set(values)=={'System.exps.lerp','System.exps.cosp'}:
+        if count==1 and set(values)=={'Sprite.acts.SetAnimFrame','Sprite.acts.SetAnimSpeed'}:
+            selected=_sprite_animation_action(body,method,code)
+        elif set(values)=={'System.exps.lerp','System.exps.cosp'}:
             wrapper=re.search(r'\.\w+\(([\w$]+)\(',code)
             if wrapper:
                 fn=re.escape(wrapper[1])

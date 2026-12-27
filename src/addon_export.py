@@ -51,7 +51,7 @@ def runtime_text(model):
     return ''
 
 
-def shader_at(text,start):
+def shader_at(text,start,*,inactive=None):
     """Read one C2 array-of-lines declaration, without scanning into the next effect."""
     decoder = json.JSONDecoder()
     lines,pos = decoder.raw_decode(text,start)
@@ -74,19 +74,34 @@ def shader_at(text,start):
     expect(re.search(r'\bvoid\s+main\s*\(',code) and '\x00' not in code,'着色器缺少可读入口。')
     flags.setdefault('blendsBackground',str(bool(re.search(r'\bsamplerBack\b',code))).lower())
     seen = set()
+    missing = []
     for item in params:
         expect(isinstance(item,list) and len(item)==3 and isinstance(item[0],str) and
                re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*',item[0]) and item[2] in (0,1),'不支持的效果参数格式。')
         name = item[0]
         uniform = r'\buniform\s+(?:(?:lowp|mediump|highp)\s+)?float\s+[^;{}]*\b'+name+r'\b[^;{}]*;'
-        expect(name.casefold() not in seen and re.search(uniform,code),'效果参数重复或未声明 '+name)
+        expect(name.casefold() not in seen,'效果参数重复 '+name)
+        if not re.search(uniform,code):
+            missing.append(name)
         seen.add(name.casefold())
+    if missing:
+        # Some exports pair a whole parameter table with a different shader. Preserve
+        # the original, inactive controls, never rebind them to unrelated uniforms.
+        declared = re.findall(r'\buniform\s+(?:(?:lowp|mediump|highp)\s+)?float\s+(\w+)\s*;',code)
+        controls = set(declared) - {'pixelWidth','pixelHeight','seconds','layerScale','layerAngle'}
+        identifiers = set(re.findall(r'\w+',code))
+        expect(inactive is not None and len(missing)==len(params)==len(controls)>1 and
+               all(name not in identifiers and not name.startswith('gl_') for name in missing),
+               '效果参数未声明 '+missing[0])
+        inactive.extend(missing)
+        code += '\n' + '\n'.join('uniform mediump float '+name+';' for name in missing)
     return code,flags,params
 
 
 def resolve_effects(model):
     """Recover uniform order for unknown shaders only. Explicit mappings always win."""
     model.shaders = {}
+    model.inactive_effect_parameters = {}
     known = model.db['effects']
     wanted = {k for k in model.fxids if k not in known or known[k].get('compat') or known[k].get('custom')}
     if not wanted:
@@ -100,7 +115,8 @@ def resolve_effects(model):
         try:
             expect(path_part(key) and re.fullmatch('[A-Za-z0-9_-]{1,96}',key),'效果 ID 不支持写入文件。')
             expect(len(starts)==1,'同一 ID 对应多份着色器。')
-            shader = shader_at(text,starts[0])
+            inactive = []
+            shader = shader_at(text,starts[0],inactive=inactive)
             spec = dict(name=key,author='C2Recover',compat=True,params=[p[0] for p in shader[2]])
             if key in known and known[key].get('custom'):
                 # A saved compatibility mapping may be reused only with identical uniform order.
@@ -111,6 +127,9 @@ def resolve_effects(model):
                     continue
             known[key] = spec
             model.shaders[key] = shader
+            if inactive:
+                model.inactive_effect_parameters[key] = inactive
+                model.warn(f'效果 {key} 的参数表与着色器完全不匹配。保留原值并补充未使用的 uniform 声明，以下参数仍不生效：'+', '.join(inactive))
         except (ValueError,TypeError,RecursionError) as exc:
             model.warn(f'无法提取效果 {key}，请提供对应的 XML。{exc}')
 
@@ -154,6 +173,12 @@ def component_code(text,indices,key):
     prev,start,end = indices[0]
     finish = FINISH.search(text,start,end)
     expect(finish,'未能确认组件脚本的结尾。')
+    if key=='Rex_audio_helper' and '.TaskMgrKlass' in mask_literals(text[start:finish.end()]):
+        # The task manager is a second registration closure, not a separate plugin.
+        helper = re.compile(r'\s*\(function\s*\(\s*\)\s*\{\s*cr\.plugins_\.Rex_audio_helper\.TaskMgrKlass\s*=\s*function\b')
+        head = helper.match(text,finish.end(),end)
+        finish = head and FINISH.search(text,head.end(),end)
+        expect(finish,'缺少完整的音频组件 TaskMgrKlass。')
     body = text[start:finish.end()]
     # These components all use the C2 constructor + registration closure convention.
     # Reject truncated sections rather than swallowing the end of another declaration.
@@ -203,6 +228,10 @@ def plugin_files(model,category,key,meta,blocks):
     script = component_code(model.runtime_code,blocks.get((category,key),[]),key)
     available = methods(script)
     spec = SPECS[key]
+    editor_id = model.component_ids.get((category,key),key)
+    if editor_id!=key:
+        expect(editor_id==spec.get('alias') and category=='behaviors','未知行为别名。')
+        script = re.sub(r'\bcr\.behaviors\.'+re.escape(key)+r'\b','cr.behaviors.'+editor_id,script)
     data = {'runtime.js':script.encode('utf-8'),'common.js':b'// C2Recover compatibility addon\n'}
     if spec.get('dependency'):
         dep = spec['dependency']
@@ -216,9 +245,9 @@ def plugin_files(model,category,key,meta,blocks):
         png = io.BytesIO()
         Image.new('RGBA',(16,16)).save(png,'PNG')
         data['font.png'] = png.getvalue()
-    edit = declarations(key,available)
+    edit = declarations(key,available,editor_id=editor_id)
     cat,ident,parsed = parse_addon(edit)
-    expect(cat==category and ident==key and parsed['props']==meta['props'],'属性回读与映射不一致。')
+    expect(cat==category and ident==editor_id and parsed['props']==meta['props'],'属性回读与映射不一致。')
     for record in model.needed_refs:
         ref = model.ref(record['index'])
         if not ref.startswith(key+'.'):
@@ -245,7 +274,7 @@ def plugin_files(model,category,key,meta,blocks):
     out = io.BytesIO()
     icon.save(out,format='ICO',bitmap_format='bmp',sizes=[(16,16),(32,32),(48,48)])
     data['PluginIcon.ico'] = out.getvalue()
-    return {f'exporters/html5/{category}/{key}/{k}':v for k,v in data.items()}
+    return {f'exporters/html5/{category}/{editor_id}/{k}':v for k,v in data.items()}
 
 
 def prepare_addons(model,stage,write_pack):
@@ -257,6 +286,7 @@ def prepare_addons(model,stage,write_pack):
     for group,keys in model.addons.items():
         for key in keys:
             meta = model.db[group][key]
+            editor_id = model.component_ids.get((group,key),key)
             mapping.setdefault(group,{})[key] = {k:v for k,v in meta.items() if k not in ('custom','installed')}
             try:
                 if group=='effects' and (group,key) in model.local_components:
@@ -270,12 +300,14 @@ def prepare_addons(model,stage,write_pack):
                 names = {path.casefold() for path in entries}
                 expect(len(names)==len(entries) and not names.intersection(seen),'兼容包组件文件名冲突。')
                 seen.update(names)
-                included.setdefault(group,[]).append(key)
+                included.setdefault(group,[]).append(editor_id)
                 if write_pack:
                     files.update(entries)
             except (ValueError,TypeError,OSError,IndexError,ET.ParseError) as err:
-                missing.setdefault(group,{})[key] = str(err)
+                missing.setdefault(group,{})[editor_id] = str(err)
     result = {'available':included,'missing':missing,'complete':not missing}
+    if model.inactive_effect_parameters:
+        result['inactive_effect_parameters'] = model.inactive_effect_parameters
     model.imported = mapping
     if not files:
         return result
@@ -293,6 +325,10 @@ def prepare_addons(model,stage,write_pack):
         lines += ['', '还需要另行提供'] + [key+'  '+reason for items in missing.values() for key,reason in items.items()]
     filenames = {name:hashlib.sha256(data).hexdigest() for name,data in sorted(files.items())}
     manifest = {'format':1,'included':included,'missing':missing,'sha256':filenames}
+    if model.inactive_effect_parameters:
+        manifest['inactive_effect_parameters'] = model.inactive_effect_parameters
+        lines += ['', '以下效果参数在导出的着色器中没有对应绑定，仅保留原值。']
+        lines += [key+'  '+', '.join(names) for key,names in model.inactive_effect_parameters.items()]
     files['安装说明.txt'] = ('\r\n'.join(lines)+'\r\n').encode('utf-8-sig')
     files['manifest.json'] = json.dumps(manifest,ensure_ascii=False,indent=2).encode('utf-8')
     path = Path(stage)/(model.slug+'-Addons.zip')

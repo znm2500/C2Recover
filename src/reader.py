@@ -11,7 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 from c2_check import project_files
-from compat import add_builtin
+from compat import SPECS, add_builtin, metadata
 
 
 class RecoveryError(ValueError):
@@ -87,7 +87,12 @@ def check_model(data):
     return p
 
 
-def find_data(src):
+def find_data(src, allow_project=False):
+    if allow_project:
+        if src.is_file() and src.name.lower() == 'project.c3proj':
+            return src
+        if src.is_dir() and (src/'project.c3proj').is_file():
+            return src/'project.c3proj'
     if src.is_file():
         if src.name.lower() in ('index.html','c2runtime.js','objrefs.js'):
             src = src.parent
@@ -107,15 +112,17 @@ def find_data(src):
             found += [x for x in src.glob(pat) if x.is_file() and x.resolve().is_relative_to(src)]
         found = [f for f in found if f.suffix.lower()=='.js' or f.with_name('data.js') not in found]
     found = sorted(set(found))
-    expect(found, '没有找到 data.js。请选择解包后含 data.js 和 c2runtime.js 的目录，或 HTML5 导出 ZIP。')
+    if allow_project and not found:
+        found = [f for f in src.glob('*/project.c3proj') if f.is_file() and f.resolve().is_relative_to(src)]
+    expect(found, '没有找到 data.js 或 data.json，请选择完整导出目录或 ZIP。')
     expect(len(found) == 1, '发现多个工程。请直接选择其中的 data.js。\n' + '\n'.join(str(x) for x in found[:8]))
     return found[0]
 
 
 @contextmanager
-def open_input(path):
+def open_input(path, *, allow_project=False):
     src = Path(path).expanduser().resolve()
-    if src.is_file() and src.suffix.lower() in ('.zip', '.nw'):
+    if src.is_file() and (src.suffix.lower() in ('.zip', '.nw') or (allow_project and src.suffix.lower()=='.c3p')):
         with zipfile.ZipFile(src) as archive, tempfile.TemporaryDirectory(prefix='c2-input-') as td:
             seen = set()
             root = Path(td).resolve()
@@ -132,9 +139,9 @@ def open_input(path):
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(item) as stream, dst.open('xb') as dest:
                     shutil.copyfileobj(stream, dest, 1024 * 1024)
-            yield find_data(root)
+            yield find_data(root, allow_project)
     else:
-        yield find_data(src)
+        yield find_data(src, allow_project)
 
 
 def normalize_ref(entry):
@@ -257,6 +264,10 @@ def catalog(extra=None):
             else:
                 for ident, meta in specs.items():
                     expect(isinstance(meta, dict), f'{ident} 缺少组件定义')
+                    # A saved extended variant does not replace the standard behavior
+                    # in exports that never call its additional action.
+                    if category=='behaviors' and SPECS.get(ident,{}).get('extension') and meta==metadata(ident):
+                        continue
                     base = db[category].get(ident, {})
                     # Only an unchanged, exported compatibility definition may reuse its
                     # generated editor. Even a partial external definition replaces it.
@@ -299,7 +310,7 @@ def source_files(root):
         if not f.is_file() or not f.resolve().is_relative_to(root):
             continue
         name = f.relative_to(root).as_posix()
-        if any(k.startswith('.') or k.lower() in ('node_modules','c2-recovered','__macosx') for k in PurePosixPath(name).parts):
+        if any(k.startswith('.') or k.lower() in ('node_modules','c2-recovered','c3-recovered','__macosx') for k in PurePosixPath(name).parts):
             continue
         key = name.casefold()
         expect(key not in index, f'同名源文件冲突 {name}')

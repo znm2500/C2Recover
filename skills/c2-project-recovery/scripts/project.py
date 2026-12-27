@@ -72,7 +72,7 @@ class Project(Model):
             entries = sub(root, 'used-'+kind+'s')
             for key in self.components[kind+'s']:
                 spec = self.db[kind+'s'][key]
-                item = sub(entries,kind,spec.get('name',key),id=key,author=spec.get('author',''))
+                item = sub(entries,kind,spec.get('name',key),id=self.component_ids.get((kind+'s',key),key),author=spec.get('author',''))
                 if kind!='effect':
                     item.set('version',str(spec.get('version','1.0')))
         sub(sub(root,'configurations'),'configuration',name='HTML5',**{'exporter-id':'html5','exporter-descname':'HTML5'})
@@ -249,7 +249,7 @@ class Project(Model):
         if o[8]:
             group = sub(node,'behaviors')
             for bname,index,sid,*_ in o[8]:
-                sub(sub(group,'behavior-type',name=bname,sid=sid),'behavior',id=self.ref(index))
+                sub(sub(group,'behavior-type',name=bname,sid=sid),'behavior',id=self.component_ids.get(('behaviors',self.ref(index)),self.ref(index)))
         if o[12]:
             self.effect_types(node,o[12])
         for row in self.option(28,[]):

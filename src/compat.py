@@ -55,10 +55,121 @@ TWEEN_END = [DURATION,combo('Mode','Once|Ping-pong once|Ping-pong repeat'),combo
 PICK = [OBJ,num('UID'),RANGE]
 DIMENSIONS = [num('Width'),num('Height')]
 ON_OFF = [combo('State','Disabled|Enabled')]
+JSON_PATH = [combo('From','Root|Current'),REST]
+AUDIO_FILE = ('AudioFileParam','Audio file')
+LOOP = combo('Loop','Not looping|Looping')
+PATCH_END = [('Initial visibility','Visible|Invisible'),('Hotspot',HOTSPOTS,4),('Seamless',NO_YES,1)]
+SPRITE_FRAME = [OBJ,num('Frame')]
+RESIZE = combo('Size','Resize to image|Keep size')
+BLEND = (0,'SetEffect',[combo('Blend mode',BLENDS)])
+SKWP_EASE = ['Linear'] + curves('Sinusoidal Elastic Back Bounce Cubic Quadratic Quartic Quintic Circular Exponential')
+SKWP_END = [DURATION,combo('Easing',SKWP_EASE),combo('Destroy',NO_YES),combo('Loop',NO_YES),
+            combo('Ping pong',NO_YES),num('Repeat count')]
+ONE_PROP = combo('Property','X|Y|Width|Height|Angle|Opacity')
+TWO_PROPS = combo('Property','Position|Size')
 
 # (editor ID, script name, parameters, optional flags or expression return type).
 # An asterisk on an expression denotes ef_variadic_parameters.
 SPECS = {
+    'JSON': dict(name='JSON',
+        cnds=[(0,'OnJSONParseError',[],'cf_trigger')]+
+             [(i,'Is'+k,JSON_PATH) for i,k in enumerate('Object Array Boolean Number String Null Undefined Empty'.split(),1)]+
+             [(9,'ForEachProperty',JSON_PATH,'cf_looping'),(10,'ReferenceExists',[string('Name')])],
+        acts=[(0,'NewObject',JSON_PATH),(1,'NewArray',JSON_PATH),(2,'SetValue',[anytype('Value'),*JSON_PATH]),
+              (3,'SetBoolean',[combo('Value','True|False'),*JSON_PATH]),(4,'SetNull',JSON_PATH),
+              (5,'Delete',JSON_PATH),(6,'Clear',JSON_PATH),(7,'LoadJSON',[string('JSON'),*JSON_PATH]),
+              (8,'LogData',[]),(9,'SetCurrentPath',JSON_PATH),(10,'PushPathNode',[anytype('Node')]),(11,'PopPathNode',[]),
+              (12,'SaveReference',[string('Name'),*JSON_PATH]),(13,'LoadReference',[string('Name'),*JSON_PATH]),
+              (14,'DeleteReference',[string('Name')]),(15,'DeleteAllReferences',[])],
+        exps=[(0,'Size',[],'number*'),(1,'Value',[],'any*'),(2,'AsJson',[],'string*'),(3,'TypeOf',[],'string*'),
+              (4,'CurrentKey',[],'string'),(5,'CurrentValue',[],'any')]),
+    'MM_Preloader': dict(name='Preloader',flags=1,
+        props=[('Description',''),('Stabilizer','Disabled|Enabled'),('Max checks',10),('Frequency',0.5),
+               ('Minimum FPS',60),('Confirmations',3)],
+        cnds=[(0,'OnProgress',[],'cf_trigger'),(1,'OnCompleted',[],'cf_trigger'),(2,'HasItem',[string('Key')])],
+        acts=[(0,'AddItem',[string('Key'),string('Trigger'),string('Dependency')]),
+              (1,'SetItemState',[string('Key'),num('State')]),(2,'Start',[]),(3,'StartLazy',[num('Interval')]),
+              (4,'StabilizerSetState',ON_OFF),(5,'PreloadObject',[OBJ]),(6,'AddFromLayoutByName',[string('Layout')]),
+              (7,'AddFromLayout',[('LayoutParam','Layout')]),(8,'AddC2EngineProgress',[])],
+        exps=[(0,'Progress',[],'number'),(1,'ItemProgress',[string('Key')],'number'),(2,'ItemsCount',[],'number'),
+              (3,'ObjectsProgress',[],'number'),(4,'C2EngineProgress',[],'number')]),
+    'MM_Unloader': dict(name='Unloader',flags=1,props=[('Description','')],
+        acts=[(0,'UnloadAllUnused',[]),(1,'UnloadObject',[OBJ]),(2,'HardDestroyObject',[OBJ]),
+              (3,'HardDestroyLayer',[('LayerParam','Layer')]),(4,'DestroyLayer',[('LayerParam','Layer')])]),
+    'Rex_Comment': dict(name='Comment',flags=1,cnds=[(0,'NOOP',[string('Text'),REST])],
+        acts=[(0,'NOOP',[string('Text'),REST])]),
+    'Rex_Function2': dict(name='Function2',flags=1,props=[('Debug mode',NO_YES)],
+        cnds=[(0,'OnFunction',[SETTER],'cf_trigger | cf_fast_trigger'),(1,'CompareParam',[num('Index'),CMP,anytype('Value')])],
+        acts=[(0,'CallFunction',[SETTER,REST]),(1,'CallExpression',[anytype('Expression')]),
+              (2,'SetReturnValue',[anytype('Value')])],
+        exps=[(0,'ReturnValue',[],'any*'),(1,'ParamCount',[],'number'),(2,'Param',[anytype('Index')],'any'),
+              (3,'Call',[SETTER],'any*'),(4,'CallwPT',[SETTER],'any*')]),
+    'Rex_SimulateInput': dict(name='Simulate input',flags=1,
+        acts=[(0,'SimulateKeyboard',[('KeybParam','Key'),combo('Event','Key down|Key up|Key press')])]),
+    'Rex_audio_helper': dict(name='Audio helper',flags=1,props=[('Web Audio',NO_YES)],
+        cnds=[(0,'IsFading',[TAG])],
+        acts=[(0,'Play',[AUDIO_FILE,LOOP,anytype('End volume'),TAG,num('Fade in'),anytype('Start volume')]),
+              (1,'Stop',[TAG,num('Fade out'),anytype('End volume')]),
+              (2,'SetVolume',[TAG,anytype('End volume'),num('Fade time')]),
+              (3,'PlayByName',[combo('Folder','Sounds|Music'),string('File'),LOOP,anytype('End volume'),TAG,
+                               num('Fade in'),anytype('Start volume')]),
+              (4,'SetPaused',[TAG,combo('State','Pause|Resume'),num('Fade time')]),(5,'Preload',[AUDIO_FILE])]),
+    'skwp_box': dict(name='Box',flags=3388,world=True,
+        props=[('Border size',1),('Border color',0xffffff,'color'),('Fill',NO_YES),('Fill color',0,'color'),
+               ('Initial visibility','Invisible|Visible',1),('Hotspot',HOTSPOTS,4)],
+        cnds=[(0,'IsFillEnabled',[])],acts=[BLEND,(1,'SetBorderSize',[num('Size')]),(2,'SetBorderColor',[num('Color')]),
+              (3,'SetFillEnabled',ON_OFF),(4,'SetFillColor',[num('Color')])],
+        exps=[(0,'BorderSize',[],'number'),(1,'BorderColor',[],'number'),(2,'FillColor',[],'number')]),
+    'skwp_ninepatch': dict(name='Nine patch',flags=3390,texture=True,
+        props=[('Left margin',8),('Right margin',8),('Top margin',8),('Bottom margin',8),
+               ('Edges','Tile|Stretch',1),('Fill','Tile|Stretch|Transparent',1),*PATCH_END],
+        acts=[BLEND,(1,'SetImageFromSpriteFrame',[*SPRITE_FRAME,RESIZE]),(2,'SetHotspot',[combo('Hotspot',HOTSPOTS)]),
+              (3,'SetLeftMargin',[VALUE]),(4,'SetRightMargin',[VALUE]),(5,'SetTopMargin',[VALUE]),(6,'SetBottomMargin',[VALUE]),
+              (7,'SetAllMargins',[num(k) for k in ('Left','Top','Right','Bottom')])]),
+    'skwp_threePatch': dict(name='Three patch',flags=3390,texture=True,
+        props=[('Left margin',8),('Right margin',8),('Middle','Tile|Stretch',1),*PATCH_END],
+        cnds=[(0,'OnURLLoaded',[],'cf_trigger')],
+        acts=[BLEND,(1,'LoadURL',[string('URL'),RESIZE,combo('Cross-origin','Anonymous|None')]),
+              (2,'SetImageFromSpriteFrame',SPRITE_FRAME),(3,'SetImage',[combo('Image','Original|Loaded')]),
+              (4,'SetLeftMargin',[VALUE]),(5,'SetRightMargin',[VALUE]),(6,'SetLoadedLeftMargin',[VALUE]),
+              (7,'SetLoadedRightMargin',[VALUE])]),
+    'Circle': dict(name='Circle',behavior=True,
+        props=[('Speed',0),('Acceleration',0),('Angle',0),('Radius X',100),('Radius Y',100),
+               ('Initial state','Disabled|Enabled',1),('Offset angle',0),('Auto align',NO_YES)],
+        cnds=[(0,'IsEnabled',[])]+[(i,'Compare'+k,[CMP,VALUE]) for i,k in enumerate('Speed RadiusX RadiusY OriginX OriginY'.split(),1)]+
+             [(6,'OnFullRotation',[],'cf_trigger')],
+        acts=[(0,'SetSpeed',[VALUE]),(1,'SetAcceleration',[VALUE]),(2,'SetAngle',[VALUE]),(3,'SetEnabled',ON_OFF),
+              (4,'SetRadiusX',[VALUE]),(5,'SetRadiusY',[VALUE]),(6,'SetOriginX',[VALUE]),(7,'SetOriginY',[VALUE]),
+              (8,'SetRadii',[num('Radius X'),num('Radius Y')]),(9,'SetOrigin',[num('X'),num('Y')]),
+              (10,'SetOffsetAngle',[VALUE]),(11,'SetAutoAlign',ON_OFF),(12,'PinToObject',[OBJ,anytype('Image point')]),(13,'Unpin',[])],
+        exps=[(i,k,[],'number') for i,k in enumerate('Speed Acceleration Angle RadiusX RadiusY OriginX OriginY OffsetAngle CenterDistance'.split())]),
+    'Rex_ShakeMod': dict(name='Shake mod',behavior=True,
+        props=[('Initial state','Disabled|Enabled',1),('Mode','Effect|Behavior'),('Duration',0.5),
+               ('Magnitude',10),('Magnitude mode','Constant|Decay',1)],
+        cnds=[(0,'OnShackingEnd',[],'cf_trigger'),(1,'IsShaking',[])],
+        acts=[(0,'SetActivated',ON_OFF),(1,'Start',[]),(2,'Stop',[]),(3,'SetDuration',[DURATION]),
+              (4,'SetMagnitude',[VALUE]),(5,'SetMagnitudeMode',[combo('Mode','Constant|Decay')])],
+        exps=[(i,k,[],'number') for i,k in enumerate('OX OY Duration Remainder'.split())]),
+    'skwp_tween': dict(name='Property tween',behavior=True,props=[('Initial state','Disabled|Enabled',1)],
+        cnds=[(0,'IsAnyPaused',[]),(1,'IsPaused',[TAG]),(2,'IsAnyPlaying',[]),(3,'IsPlaying',[TAG]),
+              (6,'OnAnyFinished',[],'cf_trigger'),(7,'OnFinished',[TAG],'cf_trigger'),
+              (10,'OnAnyLooped',[],'cf_trigger'),(11,'OnLooped',[TAG],'cf_trigger')],
+        acts=[(0,'TweenOneProp',[TAG,ONE_PROP,num('End'),*SKWP_END]),(1,'SetOnePropEndValue',[TAG,ONE_PROP,num('End')]),
+              (4,'Stop',[TAG]),(5,'StopAll',[]),(8,'SetEase',[TAG,combo('Easing',SKWP_EASE)]),
+              (9,'SetAllEases',[combo('Easing',SKWP_EASE)]),(10,'SetPlaybackRate',[TAG,num('Rate')]),
+              (11,'SetAllPlaybackRates',[num('Rate')]),(12,'SetTime',[TAG,num('Time')]),(13,'SetAllTimes',[num('Time')]),
+              (14,'SetEnabled',ON_OFF),(15,'TweenTwoProps',[TAG,TWO_PROPS,num('End X'),num('End Y'),*SKWP_END]),
+              (16,'SetTwoPropsEndValues',[TAG,TWO_PROPS,num('End X'),num('End Y')]),
+              (17,'TweenValue',[TAG,*START_END,*SKWP_END]),(18,'SetTweenStartValue',[TAG,VALUE]),(19,'SetTweenEndValue',[TAG,VALUE])],
+        exps=[(0,'PlaybackRate',[TAG],'number'),(1,'Progress',[TAG],'number'),(2,'Tag',[],'string'),
+              (3,'Time',[TAG],'number'),(4,'Value',[TAG],'number')]),
+    'Fade': dict(name='Extended fade',behavior=True,extension='SetAllAndStart',alias='C2Recover_Fade',
+        props=[('Active at start',NO_YES,1),('Fade in time',0),('Wait time',0),('Fade out time',1),
+               ('Destroy','No|After fade out',1)],
+        cnds=[(0,'OnFadeOutEnd',[],'cf_trigger'),(1,'OnFadeInEnd',[],'cf_trigger'),(2,'OnWaitEnd',[],'cf_trigger')],
+        acts=[(0,'RestartFade',[]),(1,'StartFade',[]),(2,'SetFadeInTime',[DURATION]),(3,'SetWaitTime',[DURATION]),
+              (4,'SetFadeOutTime',[DURATION]),(5,'SetAllAndStart',[num('Fade out'),num('Fade in'),num('Wait'),combo('Start',NO_YES)])],
+        exps=[(0,'FadeInTime',[],'number'),(1,'WaitTime',[],'number'),(2,'FadeOutTime',[],'number')]),
     'Rex_SysExt': dict(name='SysExt', flags=1, version='0.11', author='Rex.Rainbow',
         cnds=[(0,'PickAll',[OBJ],'cf_deprecated'),(1,'PickInverse',PICK,'cf_deprecated'),
               (2,'QuickPickByUID',PICK[:2],'cf_deprecated')],
@@ -193,7 +304,7 @@ SPECS = {
 }
 
 
-PARAM_TYPES = {'NumberParam':0,'StringParam':1,'ComboParam':3,'ObjectParam':4,'LayoutParam':6,
+PARAM_TYPES = {'NumberParam':0,'StringParam':1,'AudioFileParam':2,'ComboParam':3,'ObjectParam':4,'LayerParam':5,'LayoutParam':6,
                'AnyTypeParam':7,'CmpParam':8,'KeybParam':9,'VariadicParams':13}
 PARAMETERS = {(key,kind,fn):params for key,spec in SPECS.items() for kind in ('acts','cnds')
               for _,fn,params,*_ in spec.get(kind,[])}
@@ -220,9 +331,11 @@ def metadata(key):
     meta = dict(name=spec['name'], author=spec.get('author','C2Recover'),version=spec.get('version','1.0'),
                 flags=spec.get('flags',0),props=[],compat=True)
     if not spec.get('behavior'):
-        meta['type'] = 'world' if spec.get('texture') else 'object'
-    for name,default,*_ in spec.get('props',[]):
-        if isinstance(default,str) and '|' in default:
+        meta['type'] = 'world' if spec.get('texture') or spec.get('world') else 'object'
+    for name,default,*options in spec.get('props',[]):
+        if options==['color']:
+            meta['props'].append([3,name])
+        elif isinstance(default,str) and '|' in default:
             meta['props'].append([5,name,default.split('|')])
         else:
             meta['props'].append([2 if isinstance(default,str) else 1,name])
@@ -235,18 +348,35 @@ def metadata(key):
 
 def add_builtin(db):
     for key,spec in SPECS.items():
+        if spec.get('extension'):
+            continue
         db['behaviors' if spec.get('behavior') else 'plugins'][key] = metadata(key)
 
 
-def declarations(key,available=None):
+def select_extended_behaviors(model):
+    # Only an actual call can require a nonstandard version of a built-in behavior.
+    used = {model.ref(r['index']) for r in model.needed_refs if r['kind']=='action'}
+    for key in model.behs:
+        spec = SPECS.get(key,{})
+        action = spec.get('extension')
+        if not action or key+'.acts.'+action not in used:
+            continue
+        if model.db['behaviors'][key].get('custom'):
+            continue
+        model.db['behaviors'][key] = metadata(key)
+        model.component_ids['behaviors',key] = spec['alias']
+        model.warn(f'{key} 使用扩展动作 {action}，已分配独立行为 ID {spec["alias"]}，请保留标准版 {key}。')
+
+
+def declarations(key,available=None,*,editor_id=None):
     """Emit only built-in editor definitions. Do not interpolate any game text into them."""
     spec = SPECS[key]
     meta = metadata(key)
     settings = {field:meta[field] for field in ('name','author','version','flags')}
-    settings.update(id=key,description=spec['name']+' (C2Recover compatibility)',category='General')
+    settings.update(id=editor_id or key,description=spec['name']+' (C2Recover compatibility)',category='General')
     settings['help url'] = ''
     if not spec.get('behavior'):
-        settings.update(type=meta['type'],rotatable=bool(spec.get('texture')))
+        settings.update(type=meta['type'],rotatable=bool(meta['flags'] & 16))
     if spec.get('texture'):
         settings['defaultimage'] = 'font.png'
     if spec.get('dependency'):
@@ -275,9 +405,9 @@ def declarations(key,available=None):
     lines.append('ACESDone();')
     props = []
     if spec.get('texture'):
-        props.append('new cr.Property(ept_link,"Sprite font","Edit","Edit texture","firstonly")')
+        props.append('new cr.Property(ept_link,"Texture","Edit","Edit texture","firstonly")')
     for (label,default,*choice),p in zip(spec.get('props',[]),meta['props']):
-        typ = {1:'float',2:'text',5:'combo'}[p[0]]
+        typ = {1:'float',2:'text',3:'color',5:'combo'}[p[0]]
         args = [label,default,label]
         if p[0]==5:
             args[1] = p[2][choice[0] if choice else 0]
@@ -285,8 +415,13 @@ def declarations(key,available=None):
         props.append('new cr.Property(ept_'+typ+','+','.join(map(q,args))+')')
     lines.append('var property_list=[\n'+',\n'.join(props)+'\n];')
     lines.append(IDE.replace('@TYPE@','Behavior' if spec.get('behavior') else 'Object'))
-    if spec.get('texture'):
-        lines.append(FONT_EDITOR)
+    if meta.get('type')=='world':
+        lines.append(WORLD_EDITOR)
+        if spec.get('texture'):
+            lines.append(TEXTURE_EDITOR)
+            lines.append(FONT_EDITOR if key=='SkymenSFPlusPLus' else PATCH_EDITOR)
+        else:
+            lines.append(BOX_EDITOR)
     return '\n'.join(lines)+'\n'
 
 
@@ -306,19 +441,32 @@ IDEInstance.prototype.OnCreate=IDEInstance.prototype.OnInserted=IDEInstance.prot
 IDEInstance.prototype.OnPropertyChanged=IDEInstance.prototype.OnTextureEdited=IDEInstance.prototype.OnRendererInit=
 IDEInstance.prototype.Draw=IDEInstance.prototype.OnRendererReleased=function(){};'''
 
-# Editor preview only. The full glyph renderer and typewriter come from the source export.
-FONT_EDITOR = r'''IDEInstance.prototype.OnCreate=function(){
+WORLD_EDITOR = '''IDEInstance.prototype.OnCreate=function(){
     this.instance.SetHotspot(GetHotspot(this.properties['Hotspot']));
 };
 IDEInstance.prototype.OnInserted=function(){ this.instance.SetSize(new cr.vector2(200,40)); };
-IDEInstance.prototype.OnDoubleClicked=function(){ this.instance.EditTexture(); };
 IDEInstance.prototype.OnPropertyChanged=function(k){
-    if(k==='Sprite font') this.OnDoubleClicked();
+    if(k==='Texture') this.OnDoubleClicked();
     if(k==='Hotspot') this.OnCreate();
-};
+};'''
+
+TEXTURE_EDITOR = '''IDEInstance.prototype.OnDoubleClicked=function(){ this.instance.EditTexture(); };
 IDEInstance.prototype.OnRendererInit=function(r){ r.LoadTexture(this.instance.GetTexture()); };
-IDEInstance.prototype.OnRendererReleased=function(r){ r.ReleaseTexture(this.instance.GetTexture()); };
-IDEInstance.prototype.Draw=function(r){
+IDEInstance.prototype.OnRendererReleased=function(r){ r.ReleaseTexture(this.instance.GetTexture()); };'''
+
+# Simplified editor previews. Runtime slicing and borders come from the source export.
+PATCH_EDITOR = '''IDEInstance.prototype.Draw=function(r){
+    r.SetTexture(this.instance.GetTexture());
+    r.Quad(this.instance.GetBoundingQuad(),this.instance.GetOpacity(),new cr.rect(0,0,1,1));
+};'''
+
+BOX_EDITOR = '''IDEInstance.prototype.Draw=function(r){
+    var q=this.instance.GetBoundingQuad(), p=this.properties;
+    if(p.Fill==='Yes') r.Fill(q,p['Fill color']);
+    if(p['Border size']>0) r.Outline(q,p['Border color']);
+};'''
+
+FONT_EDITOR = r'''IDEInstance.prototype.Draw=function(r){
     var p=this.properties, inst=this.instance, tex=inst.GetTexture();
     if(!tex || !p.Text) return;
     var img=tex.GetImageSize(), size=inst.GetSize(), box=inst.GetBoundingQuad();

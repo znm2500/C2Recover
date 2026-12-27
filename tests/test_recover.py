@@ -1,4 +1,4 @@
-"""Regression tests. Run from C2Recover with python -B -m unittest discover -s tests."""
+"""Regression tests. Run from ConstructRecover with python -B -m unittest discover -s tests."""
 import copy, io, json, os, sys, tempfile, unittest, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
 from PIL import Image

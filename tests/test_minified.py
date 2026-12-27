@@ -6,7 +6,65 @@ from examples import banner
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from recover_app import process, Options
 from reader import read_text, compressed_refs
-from jsmatch import _align
+from jsmatch import _align, _helpers, _runtime
+
+
+class SpriteAnimation(unittest.TestCase):
+    # Simulate the two remaining candidates after structural alignment. Neither
+    # method order nor the exported symbol is stable when unused actions vanish.
+    choices = ['Sprite.acts.SetAnimSpeed', 'Sprite.acts.SetAnimFrame']
+    frame = 'this.pending=value;this.busy||this.apply()'
+    helper = '''inst.apply=function(){
+        var old=this.anim.frames[this.current];
+        this.current=round(this.pending);
+        this.current>=this.anim.frames.length&&(this.current=this.anim.frames.length-1);
+        this.pending=-1;
+    };'''
+
+    def resolve(self, action, helpers='', renamed=False):
+        src = '''(function(){var p=Pic.prototype,inst=p.Instance.prototype;
+            function A(){} A.prototype.set=function(value){%s};p.a=new A;
+            inst.save=function(){return {"f":this.current,"cas":this.speed}};
+            %s})();''' % (action, helpers)
+        symbol = 'Pic.prototype.a.set'
+        if renamed:
+            for key, replacement in [('Pic','W$'),('set','v$'),('value','$k'),('pending','p9'),
+                                     ('current','$f'),('apply','z$'),('speed','s$')]:
+                src=src.replace(key,replacement)
+                symbol=symbol.replace(key,replacement)
+        rows = [dict(index=7, kind='action', runtime_symbol=symbol)]
+        answers = {7:self.choices.copy()}
+        _helpers(src, rows, answers, _runtime(src, rows))
+        return answers[7]
+
+    def test_frame_helper(self):
+        for renamed in (False,True):
+            self.assertEqual(self.resolve(self.frame,self.helper,renamed), ['Sprite.acts.SetAnimFrame'])
+
+    def test_speed_uses_magnitude_and_direction(self):
+        for action in ('this.speed=Math.abs(value);this.forward=(value>=0)',
+                       'this.speed=abs(value);this.forward=0<=value'):
+            self.assertEqual(self.resolve(action,self.helper,True), ['Sprite.acts.SetAnimSpeed'])
+
+    def test_incomplete_or_unrelated_evidence_stays_ambiguous(self):
+        for action, helpers in [
+            (self.frame,''), (self.frame,self.helper.replace('apply','other')),
+            (self.frame,self.helper.replace('pending','other')),
+            (self.frame,self.helper.replace('frames.length-1','limit')),
+            (self.frame,self.helper.replace('frames.length-1','frames.length-10')),
+            (self.frame,self.helper.replace('this.current=this.anim.frames.length-1',
+                                            '"this.current=this.anim.frames.length-1"')),
+            (self.frame,self.helper.replace('this.current=round', 'this.other=round')),
+            (self.frame,self.helper+'inst.apply=function(){};'),
+            ('this.pending=value;log("this.apply()")',self.helper),
+            ('this.pending=value;function f(){this.apply()}',self.helper),
+            ('this.speed=Math.abs(value)',self.helper),
+            ('this.speed=Math.abs(value);this.forward=other>=0',self.helper),
+            ('this.other=Math.abs(value);this.forward=value>=0',self.helper),
+            ('this.pending=other;this.apply()',self.helper),
+        ]:
+            with self.subTest(action=action, helpers=helpers):
+                self.assertEqual(self.resolve(action, helpers), self.choices)
 
 
 class Minified(unittest.TestCase):

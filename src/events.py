@@ -27,16 +27,18 @@ BUILTIN = {
         'cnds': ids('''EveryTick OnLayoutStart OnLayoutEnd TriggerOnce _ Every CompareTime Compare
             LayerVisible For ForEach Repeat PickNth CompareVar IsGroupActive PickRandom LayerCmpOpacity
             IsPreview PickAll IsMobile CompareBetween Else While ForEachOrdered OnLoadFinished
-            OnCanvasSnapshot EffectsSupported OnSaveComplete OnLoadComplete OnLoadFailed OnSaveFailed
-            ObjectUIDExists PickByComparison PickByEvaluate RegexTest PickOverlappingPoint
-            _ _ AngleWithin IsClockwiseFrom IsBetweenAngles'''),
+            OnCanvasSnapshot EffectsSupported OnSaveComplete OnLoadComplete OnLoadFailed
+            ObjectUIDExists IsOnPlatform PickByComparison PickByEvaluate RegexTest PickOverlappingPoint
+            _ LayerEmpty AngleWithin IsClockwiseFrom IsBetweenAngles _ OnSaveFailed'''),
         'acts': ids('''_ GoToLayout CreateObject SetLayerVisible ScrollX ScrollY Scroll ScrollToObject
             SetVar AddVar SubVar SetGroupActive SetTimescale SetObjectTimescale RestoreObjectTimescale
             Wait SetLayerScale SetLayerOpacity SetLayerScaleRate SetLayoutScale ResetGlobals
             SetLayoutAngle SetLayerAngle StopLoop GoToLayoutByName RestartLayout SnapshotCanvas
             SetCanvasSize SetLayoutEffectEnabled SetLayerEffectEnabled SetLayoutEffectParam
             SetLayerEffectParam SetLayerParallax SetLayerBackground SetLayerTransparent SaveState
-            LoadState LoadStateJSON''')}
+            LoadState LoadStateJSON SetHalfFramerateMode _ _ _ NextPrevLayout SetLayerBlendMode
+            ResetPersisted RecreateInitialObjects SetPixelRounding SetLayerForceOwnTexture
+            SetMinimumFramerate SortZOrderByInstVar''')}
 }
 KEYS = {8:'Backspace',9:'Tab',13:'Return',16:'Shift',17:'Control',18:'Alt',19:'Pause',20:'Caps Lock',
         27:'Escape',32:'Space',33:'Page Up',34:'Page Down',35:'End',36:'Home',37:'Left arrow',

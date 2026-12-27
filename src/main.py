@@ -1,4 +1,4 @@
-"""C2 Recover for Windows. Double-click for GUI or pass one or more exports."""
+"""ConstructRecover for Windows. Double-click for GUI or pass one or more exports."""
 from __future__ import annotations
 import argparse
 import os
@@ -10,28 +10,29 @@ from recover_app import VERSION, Options, process
 
 
 def parser():
-    cli = argparse.ArgumentParser(description='将经典 Construct 2 HTML5 导出还原为可编辑工程。')
-    cli.add_argument('inputs',type=Path,nargs='*',help='导出目录、data.js、data.json 或 ZIP，可输入多项')
+    cli = argparse.ArgumentParser(description='从 Construct 2 / 3 导出恢复 CAPX 或 C3P 工程。')
+    cli.add_argument('inputs',type=Path,nargs='*',help='导出目录、data.js、data.json、ZIP 或 C3P，可输入多项')
     cli.add_argument('-o','--output',type=Path,help='输出父目录，每次都新建时间目录')
     cli.add_argument('--sdk',type=Path,help='压缩引用识别所用的 C2 安装目录或 exporters/html5，builtin 仅使用内置特征')
-    cli.add_argument('--reference',type=Path,help='可选同源参考工程 CAPROJ 或 CAPX，用于匹配组件、事件 ID 和名称')
+    cli.add_argument('--reference',type=Path,help='可选同源参考工程 CAPROJ、CAPX 或 C3P，用于补全组件和编辑器信息')
     cli.add_argument('--refs',type=Path,help='可选引用表 JS 或按下标排列的 JSON 字符串数组')
     cli.add_argument('--mapping',type=Path,help='可选额外组件和 ACE 映射 JSON')
-    cli.add_argument('--addons',type=Path,help='可选扩展目录、C2 安装目录、.c2addon、edittime.js 或效果 XML')
+    cli.add_argument('--addons',type=Path,help='可选扩展目录、C2 安装目录、.c2addon、.c3addon、edittime.js 或效果 XML')
+    cli.add_argument('--local-preview',action='store_true',help='另存 C3 导出恢复副本，禁用已知 AJAX URL 请求与浏览器跳转')
     cli.add_argument('--no-guards',action='store_true',help='保留原有的 Function.Param 表达式')
-    cli.add_argument('--zip',action='store_true',help='生成包含工程目录和报告的分享包')
+    cli.add_argument('--zip',action='store_true',help='另生成包含 C2 目录工程或 C3P 和报告的分享包')
     cli.add_argument('--no-capx',action='store_true',help='跳过 CAPX 压缩')
     cli.add_argument('--no-addon-pack',action='store_true',help='不生成独立的兼容扩展包')
     cli.add_argument('--inspect',action='store_true',help='分析输入和组件依赖，不写工程')
     cli.add_argument('--name',help='手动指定工程名')
     cli.add_argument('--quiet',action='store_true',help='命令行处理，无窗口弹出')
-    cli.add_argument('--version',action='version',version='C2 Recover '+VERSION)
+    cli.add_argument('--version',action='version',version='ConstructRecover '+VERSION)
     return cli
 
 
 def options(args,source):
     return Options(source,args.output,args.reference,args.refs,args.mapping,not args.no_guards,
-                   args.zip,args.inspect,not args.no_capx,args.name,args.addons,not args.no_addon_pack,args.sdk)
+                   args.zip,args.inspect,not args.no_capx,args.name,args.addons,not args.no_addon_pack,args.sdk,args.local_preview)
 
 
 def cli(args):
@@ -64,7 +65,7 @@ def gui(args,smoke=False):
         except Exception:
             pass
     win=tk.Tk(); win.withdraw()
-    win.title('C2 Recover   ·   Construct 2 工程恢复')
+    win.title('ConstructRecover   ·   Construct 2 / 3 工程恢复')
     icon=Path(__file__).with_name('icon.ico')
     if icon.is_file():
         try:win.iconbitmap(str(icon))
@@ -90,8 +91,8 @@ def gui(args,smoke=False):
                       font=(family,10,'bold' if primary else 'normal'))
         return btn
     header=tk.Frame(win,bg='#142f4c',padx=unit(24),pady=unit(15));header.grid(row=0,column=0,sticky='ew')
-    label(header,'C2 Recover',17,'white','bold','#142f4c').pack(side='left')
-    label(header,'  /  还原 Construct 2 工程',11,'#c9ddeb',back='#142f4c').pack(side='left',padx=unit(8))
+    label(header,'ConstructRecover',17,'white','bold','#142f4c').pack(side='left')
+    label(header,'  /  还原 Construct 2 / 3 工程',11,'#c9ddeb',back='#142f4c').pack(side='left',padx=unit(8))
     label(header,'v'+VERSION,10,'#8de7d8',back='#142f4c').pack(side='right')
     body=tk.Frame(win,bg=bg,padx=unit(24),pady=unit(15));body.grid(row=1,column=0,sticky='nsew')
     body.columnconfigure(0,weight=1);body.rowconfigure(9,weight=1)
@@ -101,14 +102,15 @@ def gui(args,smoke=False):
     vars_={key:tk.StringVar(value=str(getattr(args,key) or '')) for key in ('reference','refs','mapping','addons','sdk')}
     g=tk.BooleanVar(value=not args.no_guards);z=tk.BooleanVar(value=args.zip);c=tk.BooleanVar(value=not args.no_capx)
     pack_addons=tk.BooleanVar(value=not args.no_addon_pack)
-    status=tk.StringVar(value='就绪'); location=tk.StringVar(value='未指定时，保存在输入旁的 C2-Recovered 目录。')
+    local_preview=tk.BooleanVar(value=args.local_preview)
+    status=tk.StringVar(value='就绪'); location=tk.StringVar(value='默认保存在输入旁的 C2-Recovered 或 C3-Recovered 目录。')
     missing_addons=set()
     def pick(var,mode):
         if mode=='folder':
             path=filedialog.askdirectory(parent=win,title='选择文件夹')
         else:
-            ext={'input':'*.js *.json *.zip *.nw *.html','reference':'*.caproj *.capx *.zip',
-                 'refs':'*.js *.json','mapping':'*.json','addon':'*.c2addon *.js *.xml *.zip'}[mode]
+            ext={'input':'*.js *.json *.zip *.nw *.html *.c3p *.c3proj','reference':'*.caproj *.capx *.zip *.c3p *.c3proj',
+                 'refs':'*.js *.json','mapping':'*.json','addon':'*.c2addon *.c3addon *.js *.xml *.zip'}[mode]
             path=filedialog.askopenfilename(parent=win,title='选择文件',filetypes=[('可用文件',ext),('全部文件','*.*')])
         if path:var.set(path)
     def add_row(parent,row,var,buttons):
@@ -120,12 +122,12 @@ def gui(args,smoke=False):
             btn=button(line,text,lambda m=mode:pick(var,m));btn.grid(row=0,column=i,padx=(unit(7),0));widgets.append(btn)
     label(body,'导出目录或文件',10,weight='bold').grid(row=0,column=0,sticky='w')
     add_row(body,1,source,[('选文件夹','folder'),('选文件','input')])
-    label(body,'支持游戏根目录、www、data.js、data.json 和 HTML5 导出 ZIP。',9,muted).grid(row=2,column=0,sticky='w')
+    label(body,'自动识别 C2 / C3 导出目录、data.js、data.json、ZIP 和 C3 工程。',9,muted).grid(row=2,column=0,sticky='w')
     line=tk.Frame(body,bg=bg);line.grid(row=3,column=0,sticky='ew',pady=(unit(11),0))
     label(line,'保存到',10,weight='bold').pack(side='left');label(line,'',9,muted,textvariable=location).pack(side='left',padx=unit(12))
     add_row(body,4,dest,[('选择位置','folder')])
     prefs=tk.Frame(body,bg=bg);prefs.grid(row=5,column=0,sticky='ew',pady=unit(3))
-    for text,var in [('生成 CAPX',c),('工程 ZIP',z),('生成扩展包',pack_addons),('函数缺参保护',g)]:
+    for text,var in [('C2 单文件',c),('工程 ZIP',z),('C2 扩展包',pack_addons),('C2 缺参保护',g)]:
         box=ttk.Checkbutton(prefs,text=text,variable=var);box.pack(side='left',padx=(0,unit(8)));widgets.append(box)
     extra=tk.Frame(body,bg=bg);extra.columnconfigure(0,weight=1)
     def toggle():
@@ -138,11 +140,13 @@ def gui(args,smoke=False):
             body.rowconfigure(9,weight=0);body.rowconfigure(6,weight=1)
             extra.grid(row=6,column=0,sticky='new');advanced.configure(text='返回记录  –')
     advanced=button(prefs,'高级选项  +',toggle,flat=True);advanced.pack(side='right')
-    label(extra,'压缩游戏请指定 C2 运行库。引用表可选择 reference-map.json。',9,muted).grid(row=0,column=0,sticky='w')
+    label(extra,'C3 可指定同源工程或 .c3addon。引用表、扩展映射和运行库用于 C2。',9,muted).grid(row=0,column=0,sticky='w')
     for row,(key,title) in enumerate([('reference','同源参考工程'),('refs','指定引用表'),('mapping','扩展映射 JSON')],1):
         add_row(extra,row,vars_[key],[(title,key)])
     add_row(extra,4,vars_['addons'],[('扩展目录','folder'),('扩展文件','addon')])
     add_row(extra,5,vars_['sdk'],[('C2 运行库','folder')])
+    preview_box=ttk.Checkbutton(extra,text='另存 C3 本地预览副本，禁用已识别的 AJAX 网址请求与网页跳转',variable=local_preview)
+    preview_box.grid(row=6,column=0,sticky='w');widgets.append(preview_box)
     widgets.append(advanced)
     progress=ttk.Progressbar(body,mode='indeterminate');progress.grid(row=7,column=0,sticky='ew',pady=(unit(9),unit(9)))
     heading=tk.Frame(body,bg=bg);heading.grid(row=8,column=0,sticky='ew',pady=(0,unit(6)))
@@ -158,7 +162,7 @@ def gui(args,smoke=False):
         if clear:logarea.delete('1.0','end')
         logarea.insert('end',line.rstrip()+'\n');logarea.see('end');logarea.configure(state='disabled')
     write('选择一份本地导出，然后点击「开始恢复」。也可以将多个导出拖到 EXE 图标上。\n'
-          '检测到支持的第三方组件时会单独生成扩展包。请仅安装来自可信导出的扩展。\n每次创建新目录，保留原始文件。')
+          'C2 输出 CAPX，C3 输出 C3P。C3 导出恢复仍在试验中，请查看恢复报告。\n每次创建新目录，保留原始文件。')
     foot=tk.Frame(body,bg=bg);foot.grid(row=10,column=0,sticky='ew',pady=(unit(13),0))
     def open_output():
         if outputs:
@@ -175,7 +179,7 @@ def gui(args,smoke=False):
         if not paths[0]:
             status.set('请先选择导出目录或文件');state.configure(fg='#965319');return
         opts=[Options(p,path_value(dest.get()),*(path_value(vars_[k].get()) for k in ('reference','refs','mapping')),
-                      g.get(),z.get(),inspect,c.get(),args.name,path_value(vars_['addons'].get()),pack_addons.get(),path_value(vars_['sdk'].get())) for p in paths]
+                      g.get(),z.get(),inspect,c.get(),args.name,path_value(vars_['addons'].get()),pack_addons.get(),path_value(vars_['sdk'].get()),local_preview.get()) for p in paths]
         outputs.clear();missing_addons.clear();busy=True;progress.start(12);jobs.clear();folderbtn.configure(state='disabled')
         status.set('正在分析…' if inspect else '正在恢复…');state.configure(fg=teal)
         for item in widgets:item.configure(state='disabled')
@@ -207,6 +211,9 @@ def gui(args,smoke=False):
                     if val.ok or val.report.get('status')=='partial':
                         summary=val.report.get('summary',{});event_stats=val.report.get('source_events',{})
                         write(f"对象 {summary.get('objects',0)} 个，实例 {summary.get('instances',0)} 个，动作 {event_stats.get('actions',0)} 个，动画 {summary.get('frames',0)} 帧。")
+                        if val.report.get('c3p'):write('C3 单文件工程  '+val.report['c3p'])
+                        if val.report.get('compatibility'):write('缺少扩展时请打开  '+val.report['compatibility']['c3p'])
+                        if val.report.get('preview'):write('本地预览副本  '+val.report['preview']['c3p'])
                         if val.report.get('capx'):write('单文件工程  '+val.report['capx'])
                         if val.report.get('project'):write('目录工程  '+val.report['project'])
                         if val.report.get('zip'):write('分享包  '+val.report['zip'])
@@ -222,6 +229,10 @@ def gui(args,smoke=False):
                             for key,reason in missing.items():
                                 missing_addons.add((group,key))
                                 write('需另装  '+key+'  '+reason)
+                        if val.report.get('engine')=='C3':
+                            missing_addons.update(('C3', key) for key in val.report.get('missing_addons', []))
+                            if val.report.get('bundled_addons'):write(f"已内嵌 {len(val.report['bundled_addons'])} 个 C3 扩展。")
+                            for msg in val.report.get('warnings',[])[:3]:write(msg)
                         if val.report.get('warnings'):write(f"有 {len(val.report['warnings'])} 条提示，详见恢复报告。")
                     else:
                         errors=val.report['errors']
@@ -249,8 +260,8 @@ def gui(args,smoke=False):
     win.protocol('WM_DELETE_WINDOW',close)
     win.bind('<Return>',lambda evt:run(False))
     win.update_idletasks()
-    width=min(unit(760),win.winfo_screenwidth()-unit(30));height=min(unit(640),win.winfo_screenheight()-unit(65))
-    win.geometry(f'{width}x{height}');win.minsize(min(width,unit(650)),min(height,unit(600)))
+    width=min(unit(820),win.winfo_screenwidth()-unit(30));height=min(unit(640),win.winfo_screenheight()-unit(65))
+    win.geometry(f'{width}x{height}');win.minsize(min(width,unit(720)),min(height,unit(600)))
     if smoke:
         toggle();win.update_idletasks();toggle();win.update_idletasks()
         if args.inputs:

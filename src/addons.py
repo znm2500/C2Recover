@@ -114,8 +114,7 @@ def parse_addon(code):
     counters={}
     types=[]
     signatures={}
-    param_types={'AddNumberParam':0,'AddStringParam':1,'AddComboParam':3,'AddObjectParam':4,
-                 'AddLayoutParam':6,'AddAnyTypeParam':7,'AddCmpParam':8,'AddKeybParam':9,'AddVariadicParams':13}
+    from compat import PARAM_TYPES
     while i+1<len(tokens):
         t=tokens[i]
         if t in ('CreateIDEBehaviorType','CreateIDEObjectType'):
@@ -130,7 +129,7 @@ def parse_addon(code):
         if t=='AddComboParamOption':continue
         if t.endswith(('Param','Params')):
             index=number(args[3]) if len(args)>3 else len(params)
-            types.append(param_types.get(t))
+            types.append(PARAM_TYPES.get(t[3:]))
             params.append([index,literal(args[0]) or 'Value '+str(len(params)+1)])
         elif t in ('AddCondition','AddAction'):
             cat='cnds' if t=='AddCondition' else 'acts'

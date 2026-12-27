@@ -51,11 +51,15 @@
 
 | 类型 | 可识别的 ID 或格式 |
 | --- | --- |
-| 插件 | C2Extender、Globals、Rex_SysExt、SkymenSFPlusPLus、UT_MoblieKeyboard、ValerypopoffEase、ValerypopoffJSPlugin |
-| 行为 | SkymenSFPPP、Tween、lgshake、lunarray_LiteTween |
+| 插件 | C2Extender、Globals、JSON、MM_Preloader、MM_Unloader、Rex_Comment、Rex_Function2、Rex_SimulateInput、Rex_SysExt、Rex_audio_helper、SkymenSFPlusPLus、UT_MoblieKeyboard、ValerypopoffEase、ValerypopoffJSPlugin、skwp_box、skwp_ninepatch、skwp_threePatch |
+| 行为 | Circle、Fade（扩展版）、Rex_ShakeMod、SkymenSFPPP、Tween、lgshake、lunarray_LiteTween、skwp_tween |
 | 效果 | 当前 c2runtime.js 中可读取的 cr.shaders 字符串数组、设置及参数表。按 uniform 顺序生成 XML 和 FX |
 
 只从当前导出根目录或 scripts 子目录的 c2runtime.js 提取可识别的运行代码。--refs 提供的外部文件只作引用表。移动键盘还需要同源 controls.js。若生成了 addon-mapping.json，可以在同一版本的组件上复用。映射不会跨项目携带脚本或效果源码。
+
+导出里实际调用 `Fade.acts.SetAllAndStart` 时，工程和扩展包使用独立 ID `C2Recover_Fade`。普通 Fade 仍使用编辑器内置版本，即使引用表中有未使用的扩展动作。手动提供的行为定义优先。分片贴图在编辑器中按整张纹理预览，方框使用简化轮廓，运行时保留导出脚本的绘制逻辑。
+
+批量处理时，`--sdk` 可以用来补充本机定义。`--addons` 会明确指定要采用的扩展版本，旧版可能缺少当前导出用到的动作。此时请核对版本或清空该选项再分析。不同导出的扩展包可能包含相同 ID 的不同实现，建议在各自独立的编辑器副本中验证。
 
 普通工程 ZIP 和 CAPX 都不内嵌扩展。单独的 -Addons.zip 包含安装说明及 manifest.json，后者记录每个组件文件的 SHA-256。编辑器定义覆盖与导出匹配的部分接口，操作编号、下拉菜单文字和字体预览可能与原版不同。打开工程时使用同次生成的扩展。切换到原版组件时，提供该版定义再恢复一次。
 
@@ -66,5 +70,6 @@
 | addon_pack.missing | 尚需另行提供的 ID 与原因，包括使用了自备原版定义的组件 |
 | addon_pack.complete | 未发现需另行提供的组件。仅说明打包检查结果，未验证编辑器加载 |
 | addon_pack.archive | 实际写入的扩展 ZIP 名。仅分析、--no-addon-pack 或没有可打包组件时省略 |
+| addon_pack.inactive_effect_parameters | 按效果 ID 列出无法控制画面的参数。若两个多参数列表等长、名称完全分离，且参数名未在源码中出现，保留原值并补充未使用的 uniform 声明。不会按位置重绑。需要实际调节时请提供匹配的原版效果 |
 
 缺少编辑器映射、发现不支持的动作或兼容定义的参数类型及选项下标不匹配时，工具保留诊断并停止发布本次工程。若编辑器映射足够，但局部运行代码缺失或不完整，可继续写出工程和其余组件。请按报告补齐缺项后再预览。

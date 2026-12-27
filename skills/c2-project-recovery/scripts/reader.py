@@ -11,7 +11,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 from c2_check import project_files
-from compat import add_builtin
+from compat import SPECS, add_builtin, metadata
 
 
 class RecoveryError(ValueError):
@@ -244,7 +244,7 @@ def load_reference(file):
 def catalog(extra=None):
     db = json.loads(read_text(Path(__file__).with_name('catalog.json')))
     add_builtin(db)
-    db['system'] = {'acts': {}, 'cnds': {}}
+    db['system'] = {'acts': {'WaitForSignal': [-41, 'Wait for signal', [[0, 'Tag']]], 'Signal': [-42, 'Signal', [[0, 'Tag']]], 'SetFullscreenQuality': [-40, 'Set fullscreen scaling', [[0, 'Quality']]]}, 'cnds': {'IsValueType': [-42, 'Is value type', [[0, 'Value'], [1, 'Type']]], 'IsNaN': [-37, 'Is number NaN', [[0, 'Number']]]}}
     db['common'] = {'acts': {}, 'cnds': {}}
     if extra:
         data = json.loads(read_text(Path(extra)))
@@ -257,6 +257,10 @@ def catalog(extra=None):
             else:
                 for ident, meta in specs.items():
                     expect(isinstance(meta, dict), f'{ident} 缺少组件定义')
+                    # A saved extended variant does not replace the standard behavior
+                    # in exports that never call its additional action.
+                    if category=='behaviors' and SPECS.get(ident,{}).get('extension') and meta==metadata(ident):
+                        continue
                     base = db[category].get(ident, {})
                     # Only an unchanged, exported compatibility definition may reuse its
                     # generated editor. Even a partial external definition replaces it.
