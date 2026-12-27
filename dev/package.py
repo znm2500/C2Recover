@@ -8,6 +8,7 @@ source=['build.ps1','requirements.txt','README.md','Mapping.md','使用说明.tx
         'tests/test_minified.py','tests/test_installed.py','dev/validate_minified.py','src/jsmatch.py','src/minified.py','src/sidmatch.py','tests/examples.py','tests/test_recover.py','tests/test_addons.py','dev/icon.py',
         'dev/sample_check.py','dev/release_check.py','dev/package.py','dev/collect.cjs','dev/effects.py','dev/editor_check.cjs',
         'src/addons.py','src/addon_export.py','src/compat.py','src/c2_check.py','src/catalog.json','src/signatures.json','src/events.py','src/icon.ico','src/main.py',
+        'src/desktop.py','src/ui_theme.py','src/layers.png','tests/test_desktop.py',
         'src/c3.py','src/c3_events.py','src/c3_catalog.json','tests/test_c3.py',
         'src/local_components.py','src/model.py','src/project.py','src/reader.py','src/recover_app.py']
 

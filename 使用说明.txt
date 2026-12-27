@@ -1,13 +1,15 @@
-ConstructRecover 2.0.5  |  Windows 64 位
+ConstructRecover 2.0.6  |  Windows 64 位
 
 双击 ConstructRecover.exe 选择输入，或把一个或多个导出直接拖到图标上。可混合处理 C2 和 C3。
 默认在输入旁的 C2-Recovered 或 C3-Recovered 下新建时间目录，原文件保持不变。
 请先查看「恢复报告.txt」。程序不执行输入脚本。请仅对可信工程启用脚本和扩展。
 
+2.0.6 将输入路径和运行记录放在左侧，恢复选项放在右侧。可在 Construct 3 下勾选「另存本地预览副本」。右上角「高级选项」可配置参考工程、扩展和 C2 运行库，点击「应用设置」后对当前窗口生效。按 F1 查看说明，处理结束后可复制记录或打开结果目录。
+
 Construct 3 恢复（试验功能）
 1. 选择含 data.json、scripts、images 和媒体的完整导出 ZIP 或目录。保留 objRefTable.js、c3runtime.js 和脚本事件。
 2. 如果有同源 .c3p，可到「高级选项」选择「同源参考工程」，补全内嵌扩展、目录分组、项目设置和单图原点。版本以导出为准。
-3. 点击「开始恢复」，在结果目录打开 .c3p。目录工程入口为 project.c3proj。勾选「工程 ZIP」会另打包 C3P 和报告。
+3. 点击「开始恢复」，在结果目录打开 .c3p。目录工程入口为 project.c3proj。勾选「生成工程 ZIP」会另打包 C3P 和报告。
 4. 直接选择已有 .c3p 或 project.c3proj 时，程序执行结构校验和重新打包。点击「仅分析」只输出诊断材料。
 
 缺少扩展时，如有「项目名-兼容版.c3p」，请从本地文件选择该副本。兼容版使用独立项目 ID，不能用作同源参考工程。兼容版仅移除未发现事件依赖的缺失行为与效果，可能影响动画和画面。原恢复稿仍保留扩展声明。
@@ -17,7 +19,7 @@ Construct 3 恢复（试验功能）
 
 在「高级选项」中可指定本地 .c3addon 或扩展目录。程序按类型和 ID 嵌入匹配的扩展，报告记录版本。同一组件有多个版本时请指定单一文件。请自行确认版本兼容性和来源。
 
-勾选「另存 C3 本地预览副本」或使用 --local-preview，程序会从 C3 导出额外生成独立 ID 的副本。若已生成兼容版，副本以兼容版为基础。副本禁用已识别的 AJAX 网址请求、提交和浏览器网址跳转，保留本地工程文件读取和原恢复稿。此选项不隔离网络，脚本和第三方扩展仍可联网。
+勾选「另存本地预览副本」或使用 --local-preview，程序会从 C3 导出额外生成独立 ID 的副本。若已生成兼容版，副本以兼容版为基础。副本禁用已识别的 AJAX 网址请求、提交和浏览器网址跳转，保留本地工程文件读取和原恢复稿。此选项不隔离网络，脚本和第三方扩展仍可联网。
 
 2.0.3 修复了 Text 文字方向、Anchor 右边和底边的映射，以及旧版文本的按字符换行。r495.2 工程预览若出现 invalid combo item value，可用「仅分析」定位无效的 text-direction，再从原导出重新恢复。
 支持部分将引用表嵌入 c3runtime.js 的旧版导出，按 r495.2 格式写入。已验证可读的 C3 49502 导出。其他版本和压缩混淆可能存在差异。缺少扩展时查看报告中的具体 ID。
@@ -46,8 +48,8 @@ Construct 2 恢复
 1.4.4 会根据帧号范围、速度字段和播放方向区分 Sprite 的“设置动画帧”和“设置动画速度”。证据不足时仍提示核对。
 
 命令示例
-    ConstructRecover-2.0.5.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
-    ConstructRecover-2.0.5.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
+    ConstructRecover-2.0.6.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
+    ConstructRecover-2.0.6.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
 
 修改 reference-map.json 顶层 refs 数组中的空字符串或错误项，保持下标和 fingerprint 不变。选择「指定引用表」或用 --refs 重新导入，同时保留原来的 SDK 和扩展定义。引用格式例如 Sprite、Sprite.acts.SetPos、System.cnds.EveryTick、Sprite.exps.X。运行库、表或数据指纹不一致会拒绝导入。旧版纯数组没有指纹，仅可手工指定同一次导出的引用表。usage 记录证据、冲突和调用位置，位置依次为事件表、块 SID、动作或条件 SID、可选的参数下标。high 代表规则接受，不代表人工验证。
 
@@ -57,11 +59,11 @@ Construct 2 恢复
 默认在导出目录旁的 C2-Recovered 下按工程名和时间创建新目录。完成后点击「打开结果目录」。
 若报告列出第三方扩展，先按下方步骤安装，再打开 .capx 或同名文件夹内的 .caproj。
 两个工程副本彼此独立，后续建议只编辑其中一份。再次恢复会新建目录，保留之前的结果。
-勾选「工程 ZIP」可生成包含目录工程、对象及变量表和报告的分享包。CAPX、扩展包、程序和 Skill 单独保存。
+勾选「生成工程 ZIP」可生成包含目录工程、对象及变量表和报告的分享包。CAPX、扩展包、程序和 Skill 单独保存。
 分享前核对文件和分发权限。收到工程的人也需要安装匹配的扩展。
 
 第一次安装扩展
-1. 「C2 扩展包」默认开启。先打开 恢复报告.txt。若有 项目名-Addons.zip，将它解压到空目录。
+1. 「打包兼容扩展」默认开启。先打开 恢复报告.txt。若有 项目名-Addons.zip，将它解压到空目录。
 2. 使用单独的 Construct 2 副本，关闭编辑器，备份同名扩展。把压缩包里的 exporters 和 effects 文件夹
    合并到 Construct2.exe 所在目录。只复制实际存在的文件夹。不要把整个 ZIP 直接放进 plugins。
 3. 同一 ID 只能保留一个版本。需另行提供的组件在报告中列出，有原版扩展时可在高级选项中选择它再恢复。

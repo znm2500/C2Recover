@@ -15,7 +15,7 @@ from project import Project
 from addon_export import prepare_addons
 from reader import clean_file, expect, open_input
 
-VERSION = '2.0.5'
+VERSION = '2.0.6'
 
 
 @dataclass

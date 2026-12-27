@@ -1,10 +1,12 @@
-# ConstructRecover 2.0.5
+# ConstructRecover 2.0.6
 
 ConstructRecover（原 C2Recover）从 Construct 2 和 Construct 3 的 HTML5 导出重建可编辑工程，支持 Windows 图形界面、拖放与命令行批处理。C3 支持处于试验阶段。工具只静态读取本地文件，每次创建新的结果目录。
 
 **[下载 Windows x64 便携版](https://github.com/znm2500/ConstructRecover/releases/latest/download/ConstructRecover-Windows-x64.zip)** · [版本说明和校验文件](https://github.com/znm2500/ConstructRecover/releases/latest)
 
 解压后运行 `ConstructRecover.exe`，无需安装 Python。选择完整导出目录或压缩包，先点「仅分析」检查依赖，再点「开始恢复」。生成的工程和恢复报告默认保存在输入旁边。
+
+2.0.6 将输入路径和运行记录放在左侧，恢复选项放在右侧。可在 Construct 3 下勾选「另存本地预览副本」。右上角「高级选项」可配置参考工程、扩展和 C2 运行库，点击「应用设置」后对当前窗口生效。按 F1 查看说明，处理结束后可复制记录或打开结果目录。
 
 | 输入 | 结果 |
 | --- | --- |
@@ -31,7 +33,7 @@ python -B -X utf8 src/main.py ./c2-www ./c3-www --zip -o ./results
 
 在「高级选项」中可指定本地 .c3addon 或扩展目录。程序按类型和 ID 嵌入匹配的扩展，报告记录版本。同一组件有多个版本时请指定单一文件。请自行确认版本兼容性和来源。
 
-勾选「另存 C3 本地预览副本」或使用 --local-preview，程序会从 C3 导出额外生成独立 ID 的副本。若已生成兼容版，副本以兼容版为基础。副本禁用已识别的 AJAX 网址请求、提交和浏览器网址跳转，保留本地工程文件读取和原恢复稿。此选项不隔离网络，脚本和第三方扩展仍可联网。
+勾选「另存本地预览副本」或使用 --local-preview，程序会从 C3 导出额外生成独立 ID 的副本。若已生成兼容版，副本以兼容版为基础。副本禁用已识别的 AJAX 网址请求、提交和浏览器网址跳转，保留本地工程文件读取和原恢复稿。此选项不隔离网络，脚本和第三方扩展仍可联网。
 
 2.0.3 修复了 Text 文字方向、Anchor 右边和底边的映射，以及旧版文本的按字符换行。r495.2 工程预览若出现 invalid combo item value，可用「仅分析」定位无效的 text-direction，再从原导出重新恢复。
 
@@ -61,8 +63,8 @@ C2 用户选择导出目录，保留图片、音频、数据、`c2runtime.js`、
 1.4.4 在压缩导出中遇到 Sprite 的 `SetAnimFrame` 和 `SetAnimSpeed` 两个候选时，会检查帧号的取值范围、速度字段和播放方向。内置特征和本机 SDK 模式都支持这项检查。证据不足时仍保留两个候选供核对。
 
 命令示例
-    ConstructRecover-2.0.5.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
-    ConstructRecover-2.0.5.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
+    ConstructRecover-2.0.6.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" -o results
+    ConstructRecover-2.0.6.exe --quiet www --sdk "D:\C2\Construct_2\Construct 2\exporters\html5" --reference related.capx -o results
 
 修改 reference-map.json 顶层 refs 数组中的空字符串或错误项，保持下标和 fingerprint 不变。选择「指定引用表」或用 --refs 重新导入，同时保留原来的 SDK 和扩展定义。引用格式例如 Sprite、Sprite.acts.SetPos、System.cnds.EveryTick、Sprite.exps.X。运行库、表或数据指纹不一致会拒绝导入。旧版纯数组没有指纹，仅可手工指定同一次导出的引用表。usage 记录证据、冲突和调用位置，位置依次为事件表、块 SID、动作或条件 SID、可选的参数下标。high 代表规则接受，不代表人工验证。
 
@@ -71,7 +73,7 @@ C2 用户选择导出目录，保留图片、音频、数据、`c2runtime.js`、
 ## 第一次打开恢复的 C2 工程
 
 1. 在输出目录查看 `恢复报告.txt`。只有内置组件时可直接打开 CAPX。发现第三方扩展时，先检查“需另行提供”的项目。
-2. 默认勾选“C2 扩展包”。能从当前导出提取运行代码时，会在工程旁生成 `项目名-Addons.zip`。解压后按 `安装说明.txt` 操作。只在可信来源和独立的 C2 副本中安装，避免重名 ID 和旧工程的插件冲突。
+2. 默认勾选“打包兼容扩展”。能从当前导出提取运行代码时，会在工程旁生成 `项目名-Addons.zip`。解压后按 `安装说明.txt` 操作。只在可信来源和独立的 C2 副本中安装，避免重名 ID 和旧工程的插件冲突。
 3. 关闭该副本，将包内存在的 `exporters` 和 `effects` 文件夹合并到 `Construct2.exe` 所在目录。重启后打开同次生成的 CAPX 或 CAPROJ，按 F5 测试关键路径。
 
 工具可为 17 个插件和 8 个行为生成兼容接口，并可从可读的 `cr.shaders` 定义生成效果 XML 和 FX。支持的 ID 和版本限制见 [Mapping.md](Mapping.md)。工具本身不附带第三方运行代码，不执行输入脚本，不自动安装扩展。已有原版扩展时可通过“高级选项”提供定义。
@@ -115,7 +117,7 @@ python -m pip install pyinstaller
 .\build.ps1
 ~~~
 
-构建成功后，仓库根目录会生成 ConstructRecover-2.0.5.exe 和 `ConstructRecover.exe`。使用 `python -B -X utf8 dev/release_check.py` 做独立程序回归，可在命令末尾追加多个测试导出目录。若有可信的本机 SDK，可选运行 `node dev/editor_check.cjs "<C2目录>/exporters/html5"` 检查编辑器声明和模拟回调。运行 `python -B -X utf8 dev/package.py` 可分别打包便携程序与源码。更多操作见 [使用说明](使用说明.txt)。
+构建成功后，仓库根目录会生成 ConstructRecover-2.0.6.exe 和 `ConstructRecover.exe`。使用 `python -B -X utf8 dev/release_check.py` 做独立程序回归，可在命令末尾追加多个测试导出目录。若有可信的本机 SDK，可选运行 `node dev/editor_check.cjs "<C2目录>/exporters/html5"` 检查编辑器声明和模拟回调。运行 `python -B -X utf8 dev/package.py` 可分别打包便携程序与源码。更多操作见 [使用说明](使用说明.txt)。
 
 ## C2 恢复范围
 
